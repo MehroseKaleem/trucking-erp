@@ -1,0 +1,14 @@
+# Local-only files that must never be uploaded to Vercel
+.env
+.env.*
+!.env.example
+pgdata
+uploads
+backups
+*.mp4
+.next
+node_modules
+.agents
+.claude
+skills-lock.json
+.vercel

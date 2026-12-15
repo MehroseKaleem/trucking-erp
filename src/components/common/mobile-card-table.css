@@ -1,0 +1,76 @@
+/*
+ * Phone width: turn wide data tables into stacked cards so every column is readable
+ * without sideways scrolling. Each <td> gets its column title from the header via data-label
+ * (filled in by <TableCard> on the client). Desktop is unchanged.
+ */
+@media (max-width: 767px) {
+  .table-cards table {
+    min-width: 0 !important;
+    width: 100%;
+  }
+  .table-cards thead {
+    display: none;
+  }
+  .table-cards tbody,
+  .table-cards tr {
+    display: block;
+  }
+  .table-cards tbody tr {
+    border-top: 1px solid var(--color-slate-200);
+    padding: 0.75rem 1rem;
+  }
+  .table-cards tbody tr:first-child {
+    border-top: 0;
+  }
+  .table-cards tbody td {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 1rem;
+    border: 0 !important;
+    padding: 0.3rem 0 !important;
+    max-width: none !important;
+    text-align: right;
+    position: static !important;
+    box-shadow: none !important;
+  }
+  .table-cards tbody td > * {
+    min-width: 0;
+  }
+  /* Cells that hold several lines (name + sub-line) stack them on the right. */
+  .table-cards tbody td:has(> :nth-child(2)) {
+    display: block;
+  }
+  .table-cards tbody td:has(> :nth-child(2))::before {
+    display: block;
+    max-width: none;
+    margin-bottom: 0.15rem;
+  }
+  .table-cards tbody td::before {
+    content: attr(data-label);
+    flex-shrink: 0;
+    max-width: 42%;
+    text-align: left;
+    font-size: 0.7rem;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--color-slate-500);
+    padding-top: 0.15rem;
+  }
+  .table-cards tbody td:first-child {
+    font-size: 1rem;
+  }
+  /* Empty-state rows span all columns — show them centered without a label. */
+  .table-cards tbody td[colspan] {
+    justify-content: center;
+    text-align: center;
+  }
+  .table-cards tbody td[colspan]::before,
+  .table-cards tbody td[data-label=""]::before {
+    content: none;
+  }
+  .table-cards tbody td[data-label=""] {
+    justify-content: flex-end;
+  }
+}

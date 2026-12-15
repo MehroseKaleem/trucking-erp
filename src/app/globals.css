@@ -1,26 +1,416 @@
 @import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+@import "../components/common/mobile-card-table.css";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+@custom-variant dark (&:is(.dark *));
+
+/*
+ * Dark "GTM" theme: near-black canvas, graphite panels with hairline borders,
+ * white headings, grey body text and a neon-lime accent.
+ *
+ * The app's components use Tailwind's slate / status palettes directly, so the theme is applied
+ * by re-pointing those palettes here: light shades (50–200) become dark surfaces and borders,
+ * dark shades (600–900) become light text. One place to change the whole look.
+ */
+@theme {
+  /* Brand */
+  --color-ink: #070807;          /* page canvas */
+  --color-ink-2: #0b0d0b;        /* sidebar / top bar */
+  --color-panel: #101210;        /* cards, tables, dialogs */
+  --color-panel-2: #151815;      /* raised rows, inputs */
+  --color-line: #222722;         /* hairline borders */
+  --color-lime: #d4ff3a;         /* accent */
+  --color-lime-dim: #b8e02a;
+  --color-navy: #070807;         /* legacy name: dark chrome */
+  --color-navy-2: #101210;
+
+  /* Neutrals (light → dark surfaces, dark → light text) */
+  --color-slate-50: #0d0f0d;
+  --color-slate-100: #161916;
+  --color-slate-200: #232823;
+  --color-slate-300: #a1a8a1;
+  --color-slate-400: #7f877f;
+  --color-slate-500: #8c948c;
+  --color-slate-600: #a9b0a9;
+  --color-slate-700: #c9cfc9;
+  --color-slate-800: #e4e8e4;
+  --color-slate-900: #f5f7f5;
+  --color-slate-950: #ffffff;
+
+  /* Accent: success/positive uses the lime family */
+  --color-emerald-50: #161d08;
+  --color-emerald-100: #1e280b;
+  --color-emerald-200: #34460f;
+  --color-emerald-300: #e3ff7a;
+  --color-emerald-400: #d4ff3a;
+  --color-emerald-500: #c2ef2c;
+  --color-emerald-600: #c2ef2c;
+  --color-emerald-700: #d4ff3a;
+  --color-green-500: #d4ff3a;
+  --color-green-600: #c2ef2c;
+
+  /* Status colors: dark tinted backgrounds, bright readable text */
+  --color-red-50: #220d0d;
+  --color-red-100: #2e1111;
+  --color-red-600: #ff6b6b;
+  --color-red-700: #ff8a8a;
+  --color-orange-50: #23160a;
+  --color-orange-600: #ffa04d;
+  --color-orange-700: #ffb46e;
+  --color-amber-50: #221b08;
+  --color-amber-200: #f7dd8a;
+  --color-amber-600: #ffc53d;
+  --color-amber-800: #ffd56e;
+  --color-blue-50: #0d1626;
+  --color-blue-100: #122036;
+  --color-blue-600: #6aa8ff;
+  --color-blue-700: #8cbcff;
+  --color-sky-600: #5ccbff;
+  --color-indigo-600: #8f8cff;
+  --color-purple-50: #1a1226;
+  --color-purple-100: #241834;
+  --color-purple-600: #c38cff;
+  --color-purple-700: #d4a8ff;
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-sans: var(--font-jakarta);
+  --font-mono: var(--font-jbmono);
+  --font-heading: var(--font-jakarta);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+:root {
+  color-scheme: dark; /* native date pickers, selects and scrollbars render dark */
+  --background: #070807;
+  --foreground: #f5f7f5;
+  --card: #101210;
+  --card-foreground: #f5f7f5;
+  --popover: #101210;
+  --popover-foreground: #f5f7f5;
+  --primary: #d4ff3a;
+  --primary-foreground: #070807;
+  --secondary: #161916;
+  --secondary-foreground: #f5f7f5;
+  --muted: #161916;
+  --muted-foreground: #8c948c;
+  --accent: #161916;
+  --accent-foreground: #f5f7f5;
+  --destructive: #ff6b6b;
+  --border: #232823;
+  --input: #232823;
+  --ring: #d4ff3a;
+  --chart-1: #d4ff3a;
+  --chart-2: #8c948c;
+  --chart-3: #5c635c;
+  --chart-4: #3a403a;
+  --chart-5: #232823;
+  --radius: 0.5rem;
+  --sidebar: #0b0d0b;
+  --sidebar-foreground: #f5f7f5;
+  --sidebar-primary: #d4ff3a;
+  --sidebar-primary-foreground: #070807;
+  --sidebar-accent: #161916;
+  --sidebar-accent-foreground: #f5f7f5;
+  --sidebar-border: #232823;
+  --sidebar-ring: #d4ff3a;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+  html {
+    @apply font-sans;
+  }
+  ::selection {
+    background: #d4ff3a;
+    color: #070807;
+  }
+  input::placeholder,
+  textarea::placeholder {
+    color: #5c635c;
+  }
+  select option,
+  select optgroup {
+    background: #101210;
+    color: #f5f7f5;
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+/* White surfaces in the component code become graphite panels. */
+@layer utilities {
+  .bg-white {
+    /* glass: the 3D background glows faintly through cards */
+    background-color: rgb(16 18 16 / 0.86);
+  }
+  .hover\:bg-white:hover,
+  .focus\:bg-white:focus {
+    background-color: var(--color-panel-2);
+  }
+  /* Primary dark buttons (bg-slate-900 + white text) become lime buttons with black text. */
+  .bg-slate-900.text-white,
+  .bg-slate-900 .text-white {
+    background-color: var(--color-lime);
+    color: var(--color-ink);
+  }
+  .bg-slate-900.text-white:hover,
+  .hover\:bg-slate-700.bg-slate-900:hover {
+    background-color: #e3ff7a;
+  }
+  /* Selected tab / chip (white pill on grey track) gets a lime edge like the reference. */
+  .bg-white.shadow-sm {
+    background-color: #1c211c;
+    box-shadow: inset 0 0 0 1px #3a433a;
+  }
+}
+
+
+/* Thin scrollbars for wide tables */
+.scroll-x {
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+* {
+  scrollbar-color: #2e342e transparent;
+}
+
+@keyframes spin-slow {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Paper stays white: printed invoices and statements use a light palette. */
+@media print {
+  :root {
+    color-scheme: light;
+    --background: #ffffff;
+    --foreground: #0f172a;
+    --border: #e2e8f0;
+    --color-panel: #ffffff;
+    --color-slate-50: #f8fafc;
+    --color-slate-100: #f1f5f9;
+    --color-slate-200: #e2e8f0;
+    --color-slate-300: #cbd5e1;
+    --color-slate-400: #94a3b8;
+    --color-slate-500: #64748b;
+    --color-slate-600: #475569;
+    --color-slate-700: #334155;
+    --color-slate-800: #1e293b;
+    --color-slate-900: #0f172a;
+  }
+  main {
+    background: none;
+  }
+}
+
+/* ───────────────────────── Motion & 3D effects ───────────────────────── */
+
+/* 3D tilt cards (driven by <FxProvider/>) with a cursor-following lime spotlight */
+[data-tilt] {
+  position: relative;
+  isolation: isolate;
+  transform: perspective(900px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
+  transition: transform 0.35s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.35s, border-color 0.35s;
+  will-change: transform;
+}
+[data-tilt]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: -1;
+  opacity: 0;
+  transition: opacity 0.35s;
+  background: radial-gradient(420px circle at var(--mx, 50%) var(--my, 50%), rgb(212 255 58 / 0.09), transparent 45%);
+}
+[data-tilt][data-tilt-on] {
+  transition: transform 0.08s linear, box-shadow 0.35s, border-color 0.35s;
+  border-color: rgb(212 255 58 / 0.28);
+  box-shadow: 0 24px 48px -24px rgb(212 255 58 / 0.18), 0 0 0 1px rgb(212 255 58 / 0.08);
+}
+[data-tilt][data-tilt-on]::after {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* Page entrance: header slides in, then content blocks and table rows stagger up */
+  .fx-page > * {
+    animation: fx-rise 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  }
+  .fx-page > *:nth-child(2) { animation-delay: 0.06s; }
+  .fx-page > *:nth-child(3) { animation-delay: 0.12s; }
+  .fx-page > *:nth-child(4) { animation-delay: 0.18s; }
+  .fx-page > *:nth-child(5) { animation-delay: 0.24s; }
+  .fx-page > *:nth-child(n + 6) { animation-delay: 0.3s; }
+
+  .fx-page .grid > * {
+    animation: fx-rise 0.55s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  }
+  .fx-page .grid > *:nth-child(2) { animation-delay: 0.05s; }
+  .fx-page .grid > *:nth-child(3) { animation-delay: 0.1s; }
+  .fx-page .grid > *:nth-child(4) { animation-delay: 0.15s; }
+  .fx-page .grid > *:nth-child(5) { animation-delay: 0.2s; }
+  .fx-page .grid > *:nth-child(6) { animation-delay: 0.25s; }
+  .fx-page .grid > *:nth-child(7) { animation-delay: 0.3s; }
+  .fx-page .grid > *:nth-child(n + 8) { animation-delay: 0.35s; }
+
+  .fx-page tbody tr {
+    animation: fx-fade 0.5s ease both;
+  }
+  .fx-page tbody tr:nth-child(2) { animation-delay: 0.04s; }
+  .fx-page tbody tr:nth-child(3) { animation-delay: 0.08s; }
+  .fx-page tbody tr:nth-child(4) { animation-delay: 0.12s; }
+  .fx-page tbody tr:nth-child(5) { animation-delay: 0.16s; }
+  .fx-page tbody tr:nth-child(6) { animation-delay: 0.2s; }
+  .fx-page tbody tr:nth-child(n + 7) { animation-delay: 0.24s; }
+
+  /* Chart bars grow from the baseline; progress bars fill from the left */
+  .fx-grow-y {
+    transform-origin: bottom;
+    animation: fx-grow-y 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  }
+  .fx-grow-x {
+    transform-origin: left;
+    animation: fx-grow-x 1s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  }
+
+  /* Light sweep across lime buttons on hover */
+  button.bg-primary,
+  a.bg-primary,
+  .bg-slate-900.text-white,
+  .bg-lime {
+    position: relative;
+    overflow: hidden;
+  }
+  button.bg-primary::before,
+  a.bg-primary::before,
+  .bg-slate-900.text-white::before,
+  button.bg-lime::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: linear-gradient(110deg, transparent 30%, rgb(255 255 255 / 0.55) 50%, transparent 70%);
+    transform: translateX(-120%);
+    transition: transform 0.75s ease;
+  }
+  button.bg-primary:hover::before,
+  a.bg-primary:hover::before,
+  .bg-slate-900.text-white:hover::before,
+  button.bg-lime:hover::before {
+    transform: translateX(120%);
+  }
+  button.bg-primary:hover,
+  .bg-slate-900.text-white:hover {
+    box-shadow: 0 0 0 1px rgb(212 255 58 / 0.4), 0 8px 28px -8px rgb(212 255 58 / 0.55);
+  }
+
+  /* Dialogs scale up out of depth */
+  [role="dialog"][data-open] {
+    animation: fx-dialog 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  }
+
+  /* Gentle shimmer across the brand wordmark */
+  .fx-shimmer {
+    background: linear-gradient(100deg, #f5f7f5 40%, #d4ff3a 50%, #f5f7f5 60%) 0 0 / 250% 100%;
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    animation: fx-shimmer 6s ease-in-out infinite;
+  }
+}
+
+/* Live indicator for loads on the road */
+.fx-live {
+  position: relative;
+  display: inline-flex;
+  width: 0.5rem;
+  height: 0.5rem;
+  flex-shrink: 0;
+}
+.fx-live::before,
+.fx-live::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  background: currentColor;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .fx-live::before {
+    animation: fx-ping 1.6s cubic-bezier(0, 0, 0.2, 1) infinite;
+  }
+}
+
+@keyframes fx-rise {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes fx-fade {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes fx-grow-y {
+  from { transform: scaleY(0); }
+  to { transform: scaleY(1); }
+}
+@keyframes fx-grow-x {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+@keyframes fx-dialog {
+  /* centering is done by the separate `translate` property, so only animate `transform` here */
+  from { opacity: 0; transform: perspective(900px) rotateX(8deg) scale(0.94); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes fx-shimmer {
+  0%, 100% { background-position: 100% 0; }
+  50% { background-position: 0% 0; }
+}
+@keyframes fx-ping {
+  75%, 100% { transform: scale(2.4); opacity: 0; }
 }

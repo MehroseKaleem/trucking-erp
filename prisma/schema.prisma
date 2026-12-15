@@ -1,0 +1,570 @@
+// Trucking ERP — data model
+// Conventions: money is stored as whole cents (Int). Percentages are basis points
+// (450 = 4.50%). Every record keeps createdAt / updatedAt.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url       = env("DATABASE_URL")
+  // Direct (non-pooled) connection for migrations; locally the same as DATABASE_URL.
+  directUrl = env("DATABASE_URL_UNPOOLED")
+}
+
+// ───────────────────────────── Company & users ─────────────────────────────
+
+model Company {
+  id         String   @id @default(cuid())
+  name       String
+  dotNumber  String
+  mcNumber   String?
+  timeZone   String   @default("America/Chicago")
+  currency   String   @default("USD")
+  address    String?
+  phone      String?
+  email      String?
+  // Hours-of-service check on dispatch: warn when hours left < min(hosMaxHours, miles ÷ hosPlanningMph)
+  hosPlanningMph Int  @default(55)
+  hosMaxHours    Int  @default(11)
+  defaultPaymentTerms Int @default(30)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+}
+
+enum Role {
+  OWNER       // Admin: everything
+  DISPATCHER  // Loads, dispatch, drivers, fleet (no payouts)
+  ACCOUNTANT  // View loads, settlements, AR, expenses; mark paid; export
+  FLEET       // Trucks, trailers, maintenance, documents, fuel
+  DRIVER      // In-cab portal only
+}
+
+model User {
+  id           String      @id @default(cuid())
+  email        String      @unique
+  passwordHash String
+  name         String
+  role         Role
+  active       Boolean     @default(true)
+  driverId     String?     @unique
+  driver       Driver?     @relation(fields: [driverId], references: [id])
+  dispatcherId String?     @unique
+  dispatcher   Dispatcher? @relation(fields: [dispatcherId], references: [id])
+  lastLoginAt  DateTime?
+  // Sessions issued before this time are rejected (password change/reset, deactivation, role change).
+  sessionsValidAfter DateTime @default(now())
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+
+  auditLogs         AuditLog[]
+  settlementsPaid   Settlement[]    @relation("SettlementPaidBy")
+  statementsPaid    PayStatement[]  @relation("StatementPaidBy")
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  userId     String?
+  user       User?    @relation(fields: [userId], references: [id])
+  action     String   // e.g. LOAD_STATUS_CHANGED, LOAD_DISPATCHED, SETTLEMENT_PAID
+  entityType String   // Load, Settlement, Driver ...
+  entityId   String
+  summary    String
+  details    Json?
+  createdAt  DateTime @default(now())
+
+  @@index([entityType, entityId])
+  @@index([createdAt])
+  @@index([userId])
+  @@index([action])
+}
+
+// ───────────────────────────── People ─────────────────────────────
+
+enum CommissionType {
+  PERCENT_GROSS   // rate in basis points
+  FLAT_PER_LOAD   // rate in cents
+}
+
+model Dispatcher {
+  id             String         @id @default(cuid())
+  name           String
+  email          String         @unique
+  phone          String?
+  commissionType CommissionType @default(PERCENT_GROSS)
+  commissionRate Int            // bps or cents depending on type
+  active         Boolean        @default(true)
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  user   User?
+  trucks Truck[]
+  loads  Load[]
+}
+
+enum DriverStatus {
+  AVAILABLE
+  ON_LOAD
+  OFF_DUTY
+}
+
+enum TaxClass {
+  W2
+  C1099
+}
+
+enum PayMethod {
+  PER_LOADED_MILE  // rate in cents per mile
+  PER_TOTAL_MILE   // rate in cents per mile
+  PERCENT_GROSS    // rate in basis points
+  FLAT_PER_LOAD    // rate in cents
+}
+
+model Driver {
+  id               String       @id @default(cuid())
+  name             String
+  phone            String
+  email            String?
+  taxClass         TaxClass     @default(W2)
+  payMethod        PayMethod    @default(PER_LOADED_MILE)
+  payRate          Int          // see PayMethod
+  status           DriverStatus @default(AVAILABLE)
+  homeTerminal     String?
+  currentLocation  String?
+  hosHoursLeft     Decimal      @default(11) @db.Decimal(4, 1)
+  safetyRating     String       @default("EXCELLENT")
+  cdlNumber        String
+  cdlState         String       @default("TX")
+  cdlExpiry        DateTime     @db.Date
+  medicalExpiry    DateTime     @db.Date
+  hireDate         DateTime?    @db.Date
+  // Driver Qualification file checklist
+  dqMvr            Boolean      @default(false)
+  dqDrugTest       Boolean      @default(false)
+  dqClearinghouse  Boolean      @default(false)
+  dqRoadTest       Boolean      @default(false)
+  dqTaxForm        Boolean      @default(false)
+  active           Boolean      @default(true)
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+
+  truckId String? @unique
+  truck   Truck?  @relation(fields: [truckId], references: [id])
+
+  user          User?
+  loads         Load[]
+  settlements   Settlement[]
+  statements    PayStatement[]
+  fuelPurchases FuelPurchase[]
+}
+
+// ───────────────────────────── Equipment ─────────────────────────────
+
+enum TruckStatus {
+  AVAILABLE
+  IN_TRANSIT
+  MAINTENANCE // "In shop"
+  INACTIVE
+}
+
+enum Ownership {
+  OWNED
+  FINANCED
+  LEASED
+}
+
+model Truck {
+  id                   String      @id @default(cuid())
+  unitNumber           String      @unique
+  make                 String
+  model                String
+  year                 Int?
+  vin                  String      @unique
+  plate                String?
+  plateState           String?
+  cabType              String      @default("Sleeper")
+  ownership            Ownership   @default(OWNED)
+  odometer             Int         @default(0)
+  mpgTenths            Int         @default(70) // 7.0 MPG
+  status               TruckStatus @default(AVAILABLE)
+  dotInspectionExpiry  DateTime?   @db.Date
+  registrationExpiry   DateTime?   @db.Date
+  createdAt            DateTime    @default(now())
+  updatedAt            DateTime    @updatedAt
+
+  dispatcherId String?
+  dispatcher   Dispatcher? @relation(fields: [dispatcherId], references: [id])
+
+  driver        Driver?
+  loads         Load[]
+  fuelPurchases FuelPurchase[]
+  expenses      Expense[]
+  maintenance   MaintenanceRecord[]
+}
+
+enum EquipmentType {
+  DRY_VAN
+  REEFER
+  FLATBED
+  STEP_DECK
+  CONESTOGA
+  POWER_ONLY
+}
+
+enum TrailerStatus {
+  AVAILABLE
+  IN_USE
+  MAINTENANCE
+  INACTIVE
+}
+
+model Trailer {
+  id                  String        @id @default(cuid())
+  unitNumber          String        @unique
+  type                EquipmentType @default(DRY_VAN)
+  lengthFt            Int           @default(53)
+  make                String?
+  year                Int?
+  vin                 String?       @unique
+  plate               String?
+  plateState          String?
+  ownership           Ownership     @default(OWNED)
+  status              TrailerStatus @default(AVAILABLE)
+  dotInspectionExpiry DateTime?     @db.Date
+  registrationExpiry  DateTime?     @db.Date
+  createdAt           DateTime      @default(now())
+  updatedAt           DateTime      @updatedAt
+
+  loads       Load[]
+  maintenance MaintenanceRecord[]
+}
+
+// ───────────────────────────── Customers ─────────────────────────────
+
+enum CustomerType {
+  BROKER
+  SHIPPER
+}
+
+model Customer {
+  id               String       @id @default(cuid())
+  name             String
+  shortName        String?
+  type             CustomerType @default(BROKER)
+  mcNumber         String?
+  dotNumber        String?
+  city             String?
+  state            String?
+  contactName      String?
+  contactPhone     String?
+  contactEmail     String?
+  paymentTermsDays Int          @default(30)
+  quickPayBps      Int?         // 200 = 2%
+  creditRating     String       @default("A")
+  creditLimitCents Int          @default(0)
+  priorRevenueCents Int         @default(0) // lifetime revenue from before this system (opening balance)
+  active           Boolean      @default(true)
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+
+  loads    Load[]
+  invoices Invoice[]
+}
+
+// ───────────────────────────── Loads ─────────────────────────────
+
+enum LoadStatus {
+  AVAILABLE   // Unassigned — needs a driver
+  BOOKED      // Dispatched to driver + truck
+  AT_PICKUP
+  IN_TRANSIT
+  DELIVERED
+  INVOICED
+  PAID
+  CANCELLED
+}
+
+model Load {
+  id               String        @id @default(cuid())
+  loadNumber       String        @unique // LD-9021
+  customerId       String
+  customer         Customer      @relation(fields: [customerId], references: [id])
+  brokerLoadNumber String?
+  rateConNumber    String?
+  equipmentType    EquipmentType @default(DRY_VAN)
+  commodity        String?
+  weightLbs        Int
+  temperature      String?
+  totalMiles       Int
+  loadedMiles      Int
+  rateCents        Int           // customer line-haul rate
+  fuelAdvanceCents Int           @default(0)
+  status           LoadStatus    @default(AVAILABLE)
+  pickupDate       DateTime      // first pickup appointment
+  deliveryDate     DateTime?     // last delivery appointment
+  notes            String?
+
+  driverId     String?
+  driver       Driver?     @relation(fields: [driverId], references: [id])
+  truckId      String?
+  truck        Truck?      @relation(fields: [truckId], references: [id])
+  trailerId    String?
+  trailer      Trailer?    @relation(fields: [trailerId], references: [id])
+  dispatcherId String?
+  dispatcher   Dispatcher? @relation(fields: [dispatcherId], references: [id])
+
+  // Driver pay terms are locked at dispatch so later rate changes don't alter pay.
+  lockedPayMethod PayMethod?
+  lockedPayRate   Int?
+
+  dispatchedAt DateTime?
+  pickedUpAt   DateTime?
+  deliveredAt  DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  stops      Stop[]
+  settlement Settlement?
+  invoice    Invoice?
+
+  @@index([status])
+  @@index([pickupDate])
+  @@index([driverId])
+  @@index([truckId])
+  @@index([customerId])
+}
+
+enum StopType {
+  PICKUP
+  DELIVERY
+}
+
+model Stop {
+  id            String    @id @default(cuid())
+  loadId        String
+  load          Load      @relation(fields: [loadId], references: [id], onDelete: Cascade)
+  sequence      Int
+  type          StopType
+  facilityName  String?
+  address       String?
+  city          String
+  state         String
+  zip           String?
+  appointmentAt DateTime
+  hasTime       Boolean   @default(true) // false = date-only appointment (no time given)
+  contactName   String?
+  contactPhone  String?
+  completedAt   DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@unique([loadId, sequence])
+}
+
+// ───────────────────────────── Driver pay ─────────────────────────────
+
+enum SettlementStatus {
+  DUE
+  PAID
+}
+
+// One per delivered load (created automatically on delivery). Read-only once paid;
+// corrections are new rows with isAdjustment = true.
+model Settlement {
+  id               String           @id @default(cuid())
+  loadId           String?          @unique
+  load             Load?            @relation(fields: [loadId], references: [id])
+  driverId         String
+  driver           Driver           @relation(fields: [driverId], references: [id])
+  miles            Int
+  payMethod        PayMethod
+  payRate          Int
+  grossCents       Int
+  advanceCents     Int              @default(0)
+  netCents         Int
+  status           SettlementStatus @default(DUE)
+  isAdjustment     Boolean          @default(false)
+  adjustsId        String?
+  memo             String?
+  paidAt           DateTime?
+  paidById         String?
+  paidBy           User?            @relation("SettlementPaidBy", fields: [paidById], references: [id])
+  paymentRef       String?
+  statementId      String?
+  statement        PayStatement?    @relation(fields: [statementId], references: [id])
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+
+  @@index([status])
+  @@index([driverId])
+  @@index([statementId])
+}
+
+enum StatementStatus {
+  PENDING_APPROVAL
+  APPROVED
+  PAID
+}
+
+// Payroll statement grouping settlements for a pay period, with extra earnings/deductions.
+model PayStatement {
+  id                 String          @id @default(cuid())
+  number             String          @unique // SET-2026-038
+  driverId           String
+  driver             Driver          @relation(fields: [driverId], references: [id])
+  periodStart        DateTime        @db.Date
+  periodEnd          DateTime        @db.Date
+  grossCents         Int
+  bonusCents         Int             @default(0)
+  loadAdvanceCents   Int             @default(0) // fuel advances already taken on the included loads
+  reimbursementCents Int             @default(0)
+  fuelCardCents      Int             @default(0)
+  cashAdvanceCents   Int             @default(0)
+  otherDeductCents   Int             @default(0)
+  netCents           Int
+  status             StatementStatus @default(PENDING_APPROVAL)
+  paymentRef         String?
+  paidAt             DateTime?
+  paidById           String?
+  paidBy             User?           @relation("StatementPaidBy", fields: [paidById], references: [id])
+  createdAt          DateTime        @default(now())
+  updatedAt          DateTime        @updatedAt
+
+  settlements Settlement[]
+}
+
+// ───────────────────────────── Accounting ─────────────────────────────
+
+enum InvoiceStatus {
+  UNPAID
+  PAID
+  VOID
+}
+
+model Invoice {
+  id            String        @id @default(cuid())
+  number        String        @unique // INV-1041
+  loadId        String        @unique
+  load          Load          @relation(fields: [loadId], references: [id])
+  customerId    String
+  customer      Customer      @relation(fields: [customerId], references: [id])
+  issueDate     DateTime      @db.Date
+  dueDate       DateTime      @db.Date
+  amountCents   Int
+  balanceCents  Int
+  status        InvoiceStatus @default(UNPAID)
+  factored      Boolean       @default(false)
+  factorAdvBps  Int?          // 9500 = 95% advance
+  paidAt        DateTime?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  payments InvoicePayment[]
+
+  @@index([status])
+  @@index([customerId])
+}
+
+// Customer payments against an invoice (supports partial payments).
+model InvoicePayment {
+  id          String   @id @default(cuid())
+  invoiceId   String
+  invoice     Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  date        DateTime @db.Date
+  amountCents Int
+  method      String   // ACH, Check, Wire, Factoring Advance, QuickPay
+  reference   String?
+  recordedById String?
+  createdAt   DateTime @default(now())
+}
+
+enum ExpenseCategory {
+  FUEL
+  FACTORING_FEES
+  REPAIRS_MAINTENANCE
+  TRUCK_PAYMENT
+  INSURANCE
+  TOLLS
+  PERMITS_LICENSES
+  OFFICE
+  OTHER
+}
+
+model Expense {
+  id          String          @id @default(cuid())
+  date        DateTime        @db.Date
+  category    ExpenseCategory
+  payee       String
+  description String
+  truckId     String?
+  truck       Truck?          @relation(fields: [truckId], references: [id])
+  method      String          @default("ACH")
+  amountCents Int
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+
+  @@index([date])
+  @@index([truckId])
+}
+
+model FuelPurchase {
+  id              String   @id @default(cuid())
+  date            DateTime @db.Date
+  truckId         String
+  truck           Truck    @relation(fields: [truckId], references: [id])
+  driverId        String?
+  driver          Driver?  @relation(fields: [driverId], references: [id])
+  location        String
+  state           String
+  gallonsTenths   Int      // 115.4 gal = 1154
+  pricePerGalMils Int      // $3.699 = 3699
+  totalCents      Int
+  odometer        Int
+  mpgTenths       Int?
+  paymentCard     String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([truckId, date])
+}
+
+// ───────────────────────────── Fleet & compliance ─────────────────────────────
+
+model MaintenanceRecord {
+  id          String    @id @default(cuid())
+  truckId     String?
+  truck       Truck?    @relation(fields: [truckId], references: [id])
+  trailerId   String?
+  trailer     Trailer?  @relation(fields: [trailerId], references: [id])
+  date        DateTime  @db.Date
+  type        String    // PM Service, Brakes, Tires ...
+  vendor      String
+  description String
+  odometer    Int?
+  costCents   Int
+  nextDueDate DateTime? @db.Date
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([truckId])
+  @@index([trailerId])
+}
+
+model Document {
+  id         String    @id @default(cuid())
+  entityType String    // Company, Driver, Truck, Trailer, Load
+  entityId   String?
+  name       String
+  category   String    // Authority, Insurance, IFTA, CDL, BOL, POD ...
+  expiresAt  DateTime? @db.Date
+  fileUrl    String?
+  fileData   Bytes?    // uploaded file contents (kept in the database so it works on serverless hosts)
+  fileName   String?
+  fileSize   Int?
+  mimeType   String?
+  notes      String?
+  uploadedById String?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+}
