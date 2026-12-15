@@ -56,6 +56,7 @@ enum Role {
 
 model User {
   id           String      @id @default(cuid())
+  companyId String? // which company owns this record (more than one company can use the app)
   email        String      @unique
   passwordHash String
   name         String
@@ -74,10 +75,13 @@ model User {
   auditLogs         AuditLog[]
   settlementsPaid   Settlement[]    @relation("SettlementPaidBy")
   statementsPaid    PayStatement[]  @relation("StatementPaidBy")
+
+  @@index([companyId])
 }
 
 model AuditLog {
   id         String   @id @default(cuid())
+  companyId String? // which company owns this record (more than one company can use the app)
   userId     String?
   user       User?    @relation(fields: [userId], references: [id])
   action     String   // e.g. LOAD_STATUS_CHANGED, LOAD_DISPATCHED, SETTLEMENT_PAID
@@ -91,6 +95,8 @@ model AuditLog {
   @@index([createdAt])
   @@index([userId])
   @@index([action])
+
+  @@index([companyId])
 }
 
 // ───────────────────────────── People ─────────────────────────────
@@ -102,8 +108,9 @@ enum CommissionType {
 
 model Dispatcher {
   id             String         @id @default(cuid())
+  companyId String? // which company owns this record (more than one company can use the app)
   name           String
-  email          String         @unique
+  email          String
   phone          String?
   commissionType CommissionType @default(PERCENT_GROSS)
   commissionRate Int            // bps or cents depending on type
@@ -125,6 +132,9 @@ model Dispatcher {
   loads      Load[]
   statements PayStatement[]
   advances   Advance[]
+
+  @@index([companyId])
+  @@unique([companyId, email])
 }
 
 enum DriverStatus {
@@ -147,6 +157,7 @@ enum PayMethod {
 
 model Driver {
   id               String       @id @default(cuid())
+  companyId String? // which company owns this record (more than one company can use the app)
   name             String
   phone            String
   email            String?
@@ -191,6 +202,8 @@ model Driver {
   statements    PayStatement[]
   fuelPurchases FuelPurchase[]
   advances      Advance[]
+
+  @@index([companyId])
 }
 
 // ───────────────────────────── Equipment ─────────────────────────────
@@ -210,11 +223,12 @@ enum Ownership {
 
 model Truck {
   id                   String      @id @default(cuid())
-  unitNumber           String      @unique
+  companyId String? // which company owns this record (more than one company can use the app)
+  unitNumber           String
   make                 String
   model                String
   year                 Int?
-  vin                  String      @unique
+  vin                  String
   plate                String?
   plateState           String?
   truckType            String      @default("TRACTOR") // list TRUCK_TYPE: TRACTOR, BOX_TRUCK, STRAIGHT_TRUCK ...
@@ -255,6 +269,10 @@ model Truck {
   tires         TireRecord[]
   pairsA        TruckPair[] @relation("PairA")
   pairsB        TruckPair[] @relation("PairB")
+
+  @@index([companyId])
+  @@unique([companyId, unitNumber])
+  @@unique([companyId, vin])
 }
 
 // Equipment carried inside a truck (pallet jack, straps ...) with a count.
@@ -271,11 +289,14 @@ model TruckEquipment {
 // Two trucks grouped as a pair for fuel / expense reports.
 model TruckPair {
   id       String @id @default(cuid())
+  companyId String? // which company owns this record (more than one company can use the app)
   truckAId String
   truckA   Truck  @relation("PairA", fields: [truckAId], references: [id], onDelete: Cascade)
   truckBId String
   truckB   Truck  @relation("PairB", fields: [truckBId], references: [id], onDelete: Cascade)
   createdAt DateTime @default(now())
+
+  @@index([companyId])
 }
 
 enum TrailerStatus {
@@ -287,12 +308,13 @@ enum TrailerStatus {
 
 model Trailer {
   id                  String        @id @default(cuid())
-  unitNumber          String        @unique
+  companyId String? // which company owns this record (more than one company can use the app)
+  unitNumber          String
   type                String        @default("DRY_VAN") // list TRAILER_TYPE
   lengthFt            Int           @default(53)
   make                String?
   year                Int?
-  vin                 String?       @unique
+  vin                 String?
   plate               String?
   plateState          String?
   ownership           Ownership     @default(OWNED)
@@ -315,6 +337,10 @@ model Trailer {
   expenses      Expense[]
   owners        OwnerShare[]
   policies      PolicyUnit[]
+
+  @@index([companyId])
+  @@unique([companyId, unitNumber])
+  @@unique([companyId, vin])
 }
 
 // ───────────────────────────── Customers ─────────────────────────────
@@ -326,6 +352,7 @@ enum CustomerType {
 
 model Customer {
   id               String       @id @default(cuid())
+  companyId String? // which company owns this record (more than one company can use the app)
   name             String
   shortName        String?
   type             CustomerType @default(BROKER)
@@ -347,6 +374,8 @@ model Customer {
 
   loads    Load[]
   invoices Invoice[]
+
+  @@index([companyId])
 }
 
 // ───────────────────────────── Loads ─────────────────────────────
@@ -364,7 +393,8 @@ enum LoadStatus {
 
 model Load {
   id               String        @id @default(cuid())
-  loadNumber       String        @unique // LD-9021
+  companyId String? // which company owns this record (more than one company can use the app)
+  loadNumber       String // LD-9021
   customerId       String
   customer         Customer      @relation(fields: [customerId], references: [id])
   brokerLoadNumber String?
@@ -423,6 +453,9 @@ model Load {
   @@index([driverId])
   @@index([truckId])
   @@index([customerId])
+
+  @@index([companyId])
+  @@unique([companyId, loadNumber])
 }
 
 enum StopType {
@@ -474,6 +507,7 @@ enum SettlementStatus {
 // corrections are new rows with isAdjustment = true.
 model Settlement {
   id               String           @id @default(cuid())
+  companyId String? // which company owns this record (more than one company can use the app)
   loadId           String?          @unique
   load             Load?            @relation(fields: [loadId], references: [id])
   driverId         String
@@ -500,6 +534,8 @@ model Settlement {
   @@index([status])
   @@index([driverId])
   @@index([statementId])
+
+  @@index([companyId])
 }
 
 enum StatementStatus {
@@ -511,7 +547,8 @@ enum StatementStatus {
 // Payroll statement grouping settlements for a pay period, with extra earnings/deductions.
 model PayStatement {
   id                 String          @id @default(cuid())
-  number             String          @unique // initials + pay date, e.g. CWB111626
+  companyId String? // which company owns this record (more than one company can use the app)
+  number             String // initials + pay date, e.g. CWB111626
   payeeType          String          @default("DRIVER") // DRIVER | DISPATCHER | CONTRACTOR
   driverId           String?
   driver             Driver?         @relation(fields: [driverId], references: [id])
@@ -546,6 +583,9 @@ model PayStatement {
   @@index([driverId])
   @@index([dispatcherId])
   @@index([teamMemberId])
+
+  @@index([companyId])
+  @@unique([companyId, number])
 }
 
 // Every line on a pay statement. The statement is the one place pay is decided.
@@ -575,6 +615,7 @@ model PayLine {
 // Monthly contractors, office staff, owners and other team members (drivers and dispatchers have their own records).
 model TeamMember {
   id              String    @id @default(cuid())
+  companyId String? // which company owns this record (more than one company can use the app)
   name            String
   kind            String    @default("CONTRACTOR") // CONTRACTOR, OFFICE, OWNER, OTHER
   phone           String?
@@ -598,11 +639,14 @@ model TeamMember {
 
   statements PayStatement[]
   advances   Advance[]
+
+  @@index([companyId])
 }
 
 // Cash advances (money the person owes back) and reimbursements (money owed to the person).
 model Advance {
   id            String      @id @default(cuid())
+  companyId String? // which company owns this record (more than one company can use the app)
   kind          String      @default("ADVANCE") // ADVANCE | REIMBURSEMENT
   payeeType     String      @default("DRIVER")
   driverId      String?
@@ -629,23 +673,30 @@ model Advance {
   @@index([driverId])
   @@index([dispatcherId])
   @@index([teamMemberId])
+
+  @@index([companyId])
 }
 
 // Mon–Sun pay weeks with their pay dates (either date can be changed).
 model PayPeriod {
   id                String   @id @default(cuid())
-  weekStart         DateTime @unique @db.Date
+  companyId String? // which company owns this record (more than one company can use the app)
+  weekStart         DateTime @db.Date
   weekEnd           DateTime @db.Date
   payDate           DateTime @db.Date
   dispatcherPayDate DateTime @db.Date
   createdAt         DateTime @default(now())
   updatedAt         DateTime @updatedAt
+
+  @@index([companyId])
+  @@unique([companyId, weekStart])
 }
 
 // ───────────────────────────── Owners ─────────────────────────────
 
 model Owner {
   id        String   @id @default(cuid())
+  companyId String? // which company owns this record (more than one company can use the app)
   name      String
   email     String?
   phone     String?
@@ -657,12 +708,15 @@ model Owner {
   updatedAt DateTime @updatedAt
 
   shares OwnerShare[]
+
+  @@index([companyId])
 }
 
 // Who owns what share of a truck, a trailer, or the company (scope COMPANY), from a date.
 // category = null applies to everything; a category (e.g. TRUCK_PAYMENT) overrides the share for that cost type.
 model OwnerShare {
   id            String    @id @default(cuid())
+  companyId String? // which company owns this record (more than one company can use the app)
   scope         String    // TRUCK | TRAILER | COMPANY
   truckId       String?
   truck         Truck?    @relation(fields: [truckId], references: [id], onDelete: Cascade)
@@ -678,14 +732,17 @@ model OwnerShare {
 
   @@index([truckId])
   @@index([trailerId])
+
+  @@index([companyId])
 }
 
 // ───────────────────────────── Insurance policies ─────────────────────────────
 
 model InsurancePolicy {
   id            String    @id @default(cuid())
+  companyId String? // which company owns this record (more than one company can use the app)
   carrier       String
-  policyNumber  String    @unique
+  policyNumber  String
   type          String    // LIABILITY, CARGO, PHYSICAL_DAMAGE, NON_TRUCKING, OCC_ACC, OTHER
   startDate     DateTime  @db.Date
   endDate       DateTime  @db.Date
@@ -698,6 +755,9 @@ model InsurancePolicy {
   updatedAt     DateTime  @updatedAt
 
   units PolicyUnit[]
+
+  @@index([companyId])
+  @@unique([companyId, policyNumber])
 }
 
 model PolicyUnit {
@@ -724,7 +784,8 @@ enum InvoiceStatus {
 
 model Invoice {
   id            String        @id @default(cuid())
-  number        String        @unique // INV-1041
+  companyId String? // which company owns this record (more than one company can use the app)
+  number        String // INV-1041
   loadId        String        @unique
   load          Load          @relation(fields: [loadId], references: [id])
   customerId    String
@@ -748,6 +809,9 @@ model Invoice {
 
   @@index([status])
   @@index([customerId])
+
+  @@index([companyId])
+  @@unique([companyId, number])
 }
 
 // Customer payments against an invoice (supports partial payments).
@@ -765,6 +829,7 @@ model InvoicePayment {
 
 model Expense {
   id          String          @id @default(cuid())
+  companyId String? // which company owns this record (more than one company can use the app)
   date        DateTime        @db.Date
   category    String          // list EXPENSE_CATEGORY
   payee       String
@@ -787,11 +852,14 @@ model Expense {
   @@index([date])
   @@index([truckId])
   @@index([source, sourceId])
+
+  @@index([companyId])
 }
 
 // Monthly repeating expenses (truck payments, ELD, software, safety contractor ...).
 model RecurringExpense {
   id          String   @id @default(cuid())
+  companyId String? // which company owns this record (more than one company can use the app)
   name        String
   category    String
   payee       String
@@ -804,10 +872,13 @@ model RecurringExpense {
   active      Boolean  @default(true)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
+
+  @@index([companyId])
 }
 
 model FuelPurchase {
   id              String   @id @default(cuid())
+  companyId String? // which company owns this record (more than one company can use the app)
   date            DateTime @db.Date
   kind            String   @default("FUEL") // FUEL (truck road fuel) | NON_FUEL (DEF, oil, store) | REEFER (reefer fuel, on the trailer)
   truckId         String?
@@ -833,14 +904,17 @@ model FuelPurchase {
 
   @@index([truckId, date])
   @@index([trailerId])
+
+  @@index([companyId])
 }
 
 // A fuel card file (CSV or PDF statement). The same statement imported twice counts once.
 model FuelImport {
   id           String   @id @default(cuid())
+  companyId String? // which company owns this record (more than one company can use the app)
   fileName     String
   source       String   // Mudflap, EFS, Comdata, Other
-  fingerprint  String   @unique
+  fingerprint  String
   periodStart  DateTime? @db.Date
   periodEnd    DateTime? @db.Date
   totalCents   Int
@@ -850,12 +924,16 @@ model FuelImport {
   documentId   String?
   createdById  String?
   createdAt    DateTime @default(now())
+
+  @@index([companyId])
+  @@unique([companyId, fingerprint])
 }
 
 // ───────────────────────────── Fleet & compliance ─────────────────────────────
 
 model MaintenanceRecord {
   id          String    @id @default(cuid())
+  companyId String? // which company owns this record (more than one company can use the app)
   truckId     String?
   truck       Truck?    @relation(fields: [truckId], references: [id])
   trailerId   String?
@@ -874,10 +952,13 @@ model MaintenanceRecord {
 
   @@index([truckId])
   @@index([trailerId])
+
+  @@index([companyId])
 }
 
 model Document {
   id         String    @id @default(cuid())
+  companyId String? // which company owns this record (more than one company can use the app)
   entityType String    // Company, Driver, Truck, Trailer, Load
   entityId   String?
   name       String
@@ -897,6 +978,8 @@ model Document {
 
   @@index([entityType, entityId])
   @@index([contentHash])
+
+  @@index([companyId])
 }
 
 // ───────────────────────────── Lists the office can change ─────────────────────────────
@@ -904,6 +987,7 @@ model Document {
 // kind: TRUCK_TYPE, TRAILER_TYPE, EQUIPMENT_TYPE, TRUCK_EQUIPMENT, PAY_TYPE, EXPENSE_CATEGORY, DQ_ITEM, DOC_CATEGORY
 model ListItem {
   id        String   @id @default(cuid())
+  companyId String? // which company owns this record (more than one company can use the app)
   kind      String
   code      String
   label     String
@@ -913,13 +997,16 @@ model ListItem {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  @@unique([kind, code])
+  @@unique([companyId, kind, code])
+
+  @@index([companyId])
 }
 
 // ───────────────────────────── Tasks & reminders ─────────────────────────────
 
 model Task {
   id          String    @id @default(cuid())
+  companyId String? // which company owns this record (more than one company can use the app)
   sourceKey   String    // what it is about, e.g. "truck-dot-<id>", or "manual-<id>"
   dueKey      String    // the due date (yyyy-MM-dd) or "none"
   title       String
@@ -941,6 +1028,8 @@ model Task {
 
   @@unique([sourceKey, dueKey])
   @@index([status])
+
+  @@index([companyId])
 }
 
 model TaskReminder {
@@ -971,17 +1060,21 @@ model Notification {
 // A difference found between papers / screens that a person fixed, accepted (with a note) or marked checked.
 model CheckResolution {
   id        String   @id @default(cuid())
+  companyId String? // which company owns this record (more than one company can use the app)
   key       String   @unique
   status    String   // ACCEPTED | FIXED | CHECKED
   note      String?
   userId    String?
   userName  String?
   createdAt DateTime @default(now())
+
+  @@index([companyId])
 }
 
 // Paper vs. system review (split screen). fields: [{ field, paper, system, decision, note }]
 model PaperCheck {
   id          String   @id @default(cuid())
+  companyId String? // which company owns this record (more than one company can use the app)
   documentId  String?
   recordType  String
   recordId    String
@@ -994,12 +1087,15 @@ model PaperCheck {
   updatedAt   DateTime @updatedAt
 
   @@unique([recordType, recordId, documentId])
+
+  @@index([companyId])
 }
 
 // ───────────────────────────── People & equipment records ─────────────────────────────
 
 model TimeOffRequest {
   id          String    @id @default(cuid())
+  companyId String? // which company owns this record (more than one company can use the app)
   personType  String    // DRIVER, DISPATCHER, TEAM
   personId    String
   personName  String
@@ -1011,18 +1107,24 @@ model TimeOffRequest {
   decidedById String?
   decidedAt   DateTime?
   createdAt   DateTime  @default(now())
+
+  @@index([companyId])
 }
 
 model LetterTemplate {
   id        String   @id @default(cuid())
+  companyId String? // which company owns this record (more than one company can use the app)
   name      String
   body      String   // text with [Full name], [Effective date] ... fields
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+
+  @@index([companyId])
 }
 
 model Letter {
   id          String   @id @default(cuid())
+  companyId String? // which company owns this record (more than one company can use the app)
   templateId  String?
   personType  String?
   personId    String?
@@ -1032,10 +1134,13 @@ model Letter {
   createdById String?
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
+
+  @@index([companyId])
 }
 
 model DriverApplication {
   id         String   @id @default(cuid())
+  companyId String? // which company owns this record (more than one company can use the app)
   linkToken  String?
   name       String
   email      String?
@@ -1045,20 +1150,26 @@ model DriverApplication {
   driverId   String?
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
+
+  @@index([companyId])
 }
 
 model ApplicationLink {
   id        String    @id @default(cuid())
+  companyId String? // which company owns this record (more than one company can use the app)
   token     String    @unique
   note      String?
   expiresAt DateTime?
   active    Boolean   @default(true)
   createdAt DateTime  @default(now())
+
+  @@index([companyId])
 }
 
 // Hiring forms (PDF) with field positions; the applicant fills and signs online.
 model HiringForm {
   id        String   @id @default(cuid())
+  companyId String? // which company owns this record (more than one company can use the app)
   name      String
   fileData  Bytes
   fileName  String
@@ -1066,6 +1177,8 @@ model HiringForm {
   active    Boolean  @default(true)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+
+  @@index([companyId])
 }
 
 model HiringSubmission {
@@ -1083,6 +1196,7 @@ model HiringSubmission {
 
 model TireRecord {
   id          String   @id @default(cuid())
+  companyId String? // which company owns this record (more than one company can use the app)
   truckId     String
   truck       Truck    @relation(fields: [truckId], references: [id], onDelete: Cascade)
   axle        Int
@@ -1095,10 +1209,13 @@ model TireRecord {
   model       String?
   notes       String?
   createdAt   DateTime @default(now())
+
+  @@index([companyId])
 }
 
 model Incident {
   id            String    @id @default(cuid())
+  companyId String? // which company owns this record (more than one company can use the app)
   kind          String    // LATE, CANCELLATION, OTHER
   driverId      String?
   truckId       String?
@@ -1114,4 +1231,6 @@ model Incident {
   notes         String?
   reportedById  String?
   createdAt     DateTime  @default(now())
+
+  @@index([companyId])
 }

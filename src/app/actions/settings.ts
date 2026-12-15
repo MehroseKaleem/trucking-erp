@@ -94,7 +94,7 @@ export async function addListItem(kind: string, label: string): Promise<ActionRe
     // Document categories keep their readable name as the code.
     const code = k === "DOC_CATEGORY" ? name : toCode(name);
     const last = await db.listItem.findFirst({ where: { kind: k }, orderBy: { sortOrder: "desc" } });
-    const existing = await db.listItem.findUnique({ where: { kind_code: { kind: k, code } } });
+    const existing = await db.listItem.findFirst({ where: { kind: k, code } });
     if (existing) {
       if (existing.active) return { ok: false, error: `“${name}” is already on the list.` };
       await db.listItem.update({ where: { id: existing.id }, data: { active: true, label: name } });

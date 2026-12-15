@@ -32,8 +32,9 @@ function Card({ title, sub, children }: { title: string; sub?: string; children:
 }
 
 export function SettingsView({
-  company, timeZone, demoPersonas, impersonating, counts, listRows, users, assignments, owners, companyShares, emailReady,
+  company, timeZone, demoPersonas, impersonating, counts, listRows, users, assignments, owners, companyShares, emailReady, platformAdmin,
 }: {
+  platformAdmin?: boolean;
   company: CompanyInput; timeZone: string; demoPersonas: boolean; impersonating: boolean; counts: Counts;
   listRows: ListItem[]; users: { id: string; name: string; role: Role }[]; assignments: Assignments;
   owners: { id: string; name: string }[]; companyShares: { ownerId: string; bps: number; category: string | null }[]; emailReady: boolean;
@@ -154,6 +155,7 @@ export function SettingsView({
             <div className="space-y-3 text-sm text-slate-700">
               <Link href="/users" className="flex items-center gap-2 font-medium text-slate-900 hover:underline"><ShieldAlert className="size-4" /> Manage users, roles and passwords →</Link>
               <Link href="/account" className="flex items-center gap-2 font-medium text-slate-900 hover:underline"><KeyRound className="size-4" /> Change my password →</Link>
+              {platformAdmin && <Link href="/companies" className="flex items-center gap-2 font-medium text-slate-900 hover:underline"><Database className="size-4" /> Companies (more than one company, data kept apart) →</Link>}
               <p className={demoPersonas ? "rounded-lg bg-orange-50 p-3 text-orange-800" : "rounded-lg bg-emerald-50 p-3 text-emerald-800"}>
                 Demo persona switching is <b>{demoPersonas ? "ON" : "OFF"}</b>.{" "}
                 {demoPersonas ? "Owners can view the app as any user. Set ENABLE_DEMO_PERSONAS=\"false\" before going live." : "Users only ever see their own account."}

@@ -3,7 +3,7 @@
 import bcrypt from "bcryptjs";
 import { redirect } from "next/navigation";
 import type { Role } from "@prisma/client";
-import { db } from "@/lib/db";
+import { db, rawDb, runAsCompany } from "@/lib/db";
 import { audit } from "@/lib/audit";
 import { createSession, destroySession, getCurrentUser } from "@/lib/auth";
 import { homeFor } from "@/lib/permissions";
@@ -27,7 +27,8 @@ export async function login(_: LoginState, form: FormData): Promise<LoginState> 
   const wait = lockedMinutes(keys);
   if (wait) return { error: `Too many failed attempts. Try again in ${wait} minute${wait === 1 ? "" : "s"}.` };
 
-  const user = await db.user.findUnique({ where: { email } });
+  // Email addresses are unique across all companies, so sign-in looks at every company.
+  const user = await rawDb.user.findUnique({ where: { email } });
   // Always run bcrypt so the response time doesn't reveal whether the email exists.
   const ok = await bcrypt.compare(password, user?.passwordHash ?? DUMMY_HASH);
   if (!user || !user.active || !ok) {
@@ -37,8 +38,10 @@ export async function login(_: LoginState, form: FormData): Promise<LoginState> 
   clearFailures(keys);
 
   await createSession(user);
-  await db.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
-  await audit(db, { userId: user.id, action: "USER_LOGIN", entityType: "User", entityId: user.id, summary: `${user.name} signed in` });
+  await runAsCompany(user.companyId, async () => {
+    await db.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
+    await audit(db, { userId: user.id, action: "USER_LOGIN", entityType: "User", entityId: user.id, summary: `${user.name} signed in` });
+  });
 
   // Only same-site paths like "/loads" — never "//evil.com" or "/\evil.com".
   const safeNext = /^\/(?![/\\])/.test(next) ? next : null;

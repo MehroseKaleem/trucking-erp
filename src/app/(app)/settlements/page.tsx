@@ -35,9 +35,10 @@ export default async function SettlementsPage() {
         lines: { orderBy: { sortOrder: "asc" } },
       },
     }),
-    full ? db.driver.findMany({ where: { active: true }, orderBy: { name: "asc" }, select: { id: true, name: true } }) : [],
-    db.dispatcher.findMany({ where: full ? { active: true } : { id: user.dispatcherId! }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
-    full ? db.teamMember.findMany({ where: { active: true }, orderBy: { name: "asc" }, select: { id: true, name: true, payType: true, payAmountCents: true } }) : [],
+    // People who have left are still listed so their final payment can be made.
+    full ? db.driver.findMany({ where: { OR: [{ active: true }, { employmentStatus: { not: "ACTIVE" } }] }, orderBy: { name: "asc" }, select: { id: true, name: true, employmentStatus: true } }) : [],
+    db.dispatcher.findMany({ where: full ? { OR: [{ active: true }, { employmentStatus: { not: "ACTIVE" } }] } : { id: user.dispatcherId! }, orderBy: { name: "asc" }, select: { id: true, name: true, employmentStatus: true } }),
+    full ? db.teamMember.findMany({ where: { OR: [{ active: true }, { employmentStatus: { not: "ACTIVE" } }] }, orderBy: { name: "asc" }, select: { id: true, name: true, payType: true, payAmountCents: true, employmentStatus: true } }) : [],
     full ? db.customer.findMany({ where: { active: true }, orderBy: { name: "asc" }, select: { id: true, name: true } }) : [],
     db.payPeriod.findMany({ orderBy: { weekStart: "asc" } }),
     getCompanyPaySchedule(),

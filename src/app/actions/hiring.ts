@@ -3,7 +3,7 @@
 import { randomBytes } from "node:crypto";
 import { z } from "zod";
 import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
-import { db } from "@/lib/db";
+import { db, rawDb, runAsCompany } from "@/lib/db";
 import { audit } from "@/lib/audit";
 import { assertPermission } from "@/lib/auth";
 import { fromDateInput } from "@/lib/dates";
@@ -43,6 +43,12 @@ const appSchema = z.object({
 
 /** Public: an applicant sends the online driver application with their CDL / medical card photos. */
 export async function submitApplication(form: FormData): Promise<ActionResult<{ id: string }>> {
+  const token = String(form.get("token") ?? "");
+  const link = token ? await rawDb.applicationLink.findUnique({ where: { token }, select: { companyId: true } }) : null;
+  return runAsCompany(link?.companyId ?? null, () => submitApplicationFor(form));
+}
+
+async function submitApplicationFor(form: FormData): Promise<ActionResult<{ id: string }>> {
   try {
     const raw = Object.fromEntries([...form.entries()].filter(([, v]) => typeof v === "string"));
     const parsed = appSchema.safeParse({ ...raw, consent: raw.consent === "on" || raw.consent === "true" });
@@ -134,6 +140,11 @@ export async function saveHiringForm(id: string | null, form: FormData): Promise
 
 /** Public: the applicant fills in and signs a hiring form online; the signed copy is kept. */
 export async function signHiringForm(input: { token: string; applicationId: string; formId: string; values: Record<string, string>; signatureName: string }): Promise<ActionResult> {
+  const link = await rawDb.applicationLink.findUnique({ where: { token: input.token }, select: { companyId: true } });
+  return runAsCompany(link?.companyId ?? null, () => signHiringFormFor(input));
+}
+
+async function signHiringFormFor(input: { token: string; applicationId: string; formId: string; values: Record<string, string>; signatureName: string }): Promise<ActionResult> {
   try {
     const app = await db.driverApplication.findUniqueOrThrow({ where: { id: input.applicationId } });
     if (app.linkToken !== input.token) throw new RuleError("This link does not match the application.");

@@ -418,7 +418,7 @@ export async function changeLoadStatus(loadId: string, to: LoadStatus): Promise<
     const r = await db.$transaction((tx) => transitionLoad(tx, user, loadId, to));
     revalidateLoads();
     const msg: Partial<Record<LoadStatus, string>> = {
-      AVAILABLE: `${r.loadNumber} unassigned and back on the board.`,
+      AVAILABLE: `${r.loadNumber} unassigned — it is in the holding area (Loads → Holding area) until it is put back.`,
       AT_PICKUP: `${r.loadNumber} arrived at pickup.`,
       IN_TRANSIT: `${r.loadNumber} picked up — in transit.`,
       DELIVERED: `${r.loadNumber} delivered. Driver settlement created.`,

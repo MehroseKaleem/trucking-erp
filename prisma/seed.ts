@@ -429,6 +429,14 @@ async function main() {
     data: { userId: owner.id, action: "USER_CREATED", entityType: "System", entityId: "seed", summary: "Sample data loaded" },
   });
 
+  // Everything above belongs to Premier (more than one company can use the app; each company's data is kept apart).
+  const premier = await db.company.findFirstOrThrow({ orderBy: { createdAt: "asc" } });
+  for (const t of ["User", "AuditLog", "Dispatcher", "Driver", "Truck", "TruckPair", "Trailer", "Customer", "Load", "Settlement", "PayStatement", "TeamMember", "Advance", "PayPeriod", "Owner", "OwnerShare", "InsurancePolicy", "Invoice", "Expense", "RecurringExpense", "FuelPurchase", "FuelImport", "MaintenanceRecord", "Document", "ListItem", "Task", "CheckResolution", "PaperCheck", "TimeOffRequest", "LetterTemplate", "Letter", "DriverApplication", "ApplicationLink", "HiringForm", "TireRecord", "Incident"]) {
+    await db.$executeRawUnsafe(`UPDATE "${t}" SET "companyId" = $1 WHERE "companyId" IS NULL`, premier.id);
+  }
+  // Lists are kept between re-seeds; attach any left from a deleted company.
+  await db.$executeRawUnsafe(`UPDATE "ListItem" SET "companyId" = $1 WHERE "companyId" NOT IN (SELECT id FROM "Company")`, premier.id);
+
   console.log("Seed complete. Demo password for all users:", DEMO_PASSWORD);
 }
 

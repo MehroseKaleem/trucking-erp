@@ -18,10 +18,9 @@ export async function addPayWeeks(count: number): Promise<ActionResult> {
     const last = await db.payPeriod.findFirst({ orderBy: { weekStart: "desc" } });
     let start = last ? addDaysStr(last.weekStart.toISOString().slice(0, 10), 7) : addDaysStr(weekStartOf(todayInCompanyTz()), -14);
     for (let i = 0; i < n; i++, start = addDaysStr(start, 7)) {
-      await db.payPeriod.upsert({
-        where: { weekStart: fromDateInput(start) },
-        create: { weekStart: fromDateInput(start), weekEnd: fromDateInput(addDaysStr(start, 6)), payDate: fromDateInput(driverPayDate(start, sched.driverLag)), dispatcherPayDate: fromDateInput(dispatcherPayDate(start, sched.dispatcherLag)) },
-        update: {},
+      if (await db.payPeriod.findFirst({ where: { weekStart: fromDateInput(start) } })) continue;
+      await db.payPeriod.create({
+        data: { weekStart: fromDateInput(start), weekEnd: fromDateInput(addDaysStr(start, 6)), payDate: fromDateInput(driverPayDate(start, sched.driverLag)), dispatcherPayDate: fromDateInput(dispatcherPayDate(start, sched.dispatcherLag)) },
       });
     }
     await audit(db, { userId: user.id, action: "PAY_PERIOD_UPDATED", entityType: "PayPeriod", entityId: "weeks", summary: `Added ${n} pay week(s)` });

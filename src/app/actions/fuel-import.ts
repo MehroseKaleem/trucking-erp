@@ -37,7 +37,7 @@ export async function previewFuelFile(form: FormData): Promise<ActionResult<{ ro
       rows.push({ ...r, kind, truckId, trailerId, duplicate: !!dup });
     }
     const fp = statementFingerprint(parsed.rows);
-    const before = await db.fuelImport.findUnique({ where: { fingerprint: fp } });
+    const before = await db.fuelImport.findFirst({ where: { fingerprint: fp } });
     return {
       ok: true,
       data: { rows, problems: parsed.problems, fileName: file.name, alreadyImported: before ? `This statement was already imported on ${before.createdAt.toLocaleDateString("en-US")} (${before.fileName}).` : null },
@@ -63,7 +63,7 @@ export async function importFuelRows(form: FormData): Promise<ActionResult> {
     const file = form.get("file");
     if (!rows.length) throw new RuleError("Nothing to import.");
     const fp = statementFingerprint(rows);
-    if (await db.fuelImport.findUnique({ where: { fingerprint: fp } })) {
+    if (await db.fuelImport.findFirst({ where: { fingerprint: fp } })) {
       return { ok: true, message: `0 purchases saved — this statement was already imported (PDF and CSV of the same statement count once). ${rows.length} skipped.` };
     }
     const unassigned = rows.filter((r) => !r.truckId && !r.trailerId);

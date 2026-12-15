@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { useDocViewer } from "@/components/common/doc-viewer";
 import { createApplicationLink, onboardFromApplication, saveHiringForm, setApplicationStatus } from "@/app/actions/hiring";
 import { fmtDateTime } from "@/lib/dates";
+import { PdfPlacer } from "./pdf-placer";
 
 type FormField = { key: string; label: string; page: number; x: number; y: number; size: number; type: "text" | "date" | "signature" };
 type HForm = { id: string; name: string; fields: FormField[]; fileName: string; active: boolean };
@@ -75,20 +76,31 @@ function FormEditor({ form, onClose }: { form: HForm | null; onClose: () => void
   const [fields, setFields] = useState<FormField[]>(form?.fields ?? []);
   const [file, setFile] = useState<File | null>(null);
   const [pending, start] = useTransition();
+  const [sel, setSel] = useState(0);
+  const [page, setPage] = useState(1);
+  const [pages, setPages] = useState(1);
   const set = (i: number, patch: Partial<FormField>) => setFields((f) => f.map((x, j) => (j === i ? { ...x, ...patch } : x)));
+  const source = file ?? (form ? `/api/hiring-forms/${form.id}` : null);
   const save = () => start(async () => { const fd = new FormData(); fd.set("name", name); fd.set("fields", JSON.stringify(fields)); if (file) fd.set("file", file); const r = await saveHiringForm(form?.id ?? null, fd); if (r.ok) { toast.success(r.message); onClose(); } else toast.error(r.error); });
   return (
-    <Modal open onOpenChange={(o) => !o && onClose()} title={form ? `Hiring form — ${form.name}` : "Upload a hiring form"} description="Mark where each field goes: page number and position in points from the bottom-left (a letter page is 612 × 792)." size="xl"
+    <Modal open onOpenChange={(o) => !o && onClose()} title={form ? `Hiring form — ${form.name}` : "Upload a hiring form"} description="Add a field, then click on the page where it goes. (Or type the page and position in points from the bottom-left.)" size="xl"
       footer={<><Button variant="outline" onClick={onClose}>Cancel</Button><Button disabled={pending} onClick={save}>{pending && <Loader2 className="animate-spin" />} Save</Button></>}>
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Form name"><TextInput value={name} onChange={(e) => setName(e.target.value)} /></Field>
         <Field label={form ? `Replace PDF (now ${form.fileName})` : "PDF form"}><input type="file" accept="application/pdf" onChange={(e) => setFile(e.target.files?.[0] ?? null)} className="text-sm" /></Field>
       </div>
+      <div className="mt-4 flex flex-wrap items-center gap-3 text-sm">
+        <span>Click a row below to select a field, then click on the page where it goes.</span>
+        <span className="ml-auto">Page <button className="rounded border px-2" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>‹</button> {page} / {pages} <button className="rounded border px-2" disabled={page >= pages} onClick={() => setPage((p) => p + 1)}>›</button></span>
+      </div>
+      <div className="mt-2">
+        <PdfPlacer source={source} page={page} onPageCount={setPages} marks={fields.map((f, i) => ({ label: f.label, page: f.page, x: f.x, y: f.y, selected: i === sel }))} onPlace={(x, y) => fields[sel] && set(sel, { page, x, y })} />
+      </div>
       <table className="mt-4 w-full text-sm">
         <thead><tr className="text-left text-xs text-slate-500 uppercase"><th>Label</th><th>Type</th><th>Page</th><th>X</th><th>Y</th><th>Size</th><th /></tr></thead>
         <tbody>
           {fields.map((f, i) => (
-            <tr key={i}>
+            <tr key={i} onClick={() => { setSel(i); setPage(f.page); }} className={i === sel ? "bg-blue-50" : ""}>
               <td><input className="w-full rounded border px-2 py-1" value={f.label} onChange={(e) => set(i, { label: e.target.value, key: e.target.value.toLowerCase().replace(/\W+/g, "_") })} /></td>
               <td><select className="rounded border px-1 py-1" value={f.type} onChange={(e) => set(i, { type: e.target.value as FormField["type"] })}><option value="text">Text</option><option value="date">Date</option><option value="signature">Signature</option></select></td>
               {(["page", "x", "y", "size"] as const).map((k) => <td key={k}><input type="number" className="w-20 rounded border px-2 py-1" value={f[k]} onChange={(e) => set(i, { [k]: Number(e.target.value) })} /></td>)}
@@ -97,7 +109,7 @@ function FormEditor({ form, onClose }: { form: HForm | null; onClose: () => void
           ))}
         </tbody>
       </table>
-      <button onClick={() => setFields((f) => [...f, { key: `field_${f.length + 1}`, label: "Full name", page: 1, x: 100, y: 600, size: 10, type: "text" }])} className="mt-2 text-sm font-semibold">+ Add field</button>
+      <button onClick={() => { setFields((f) => [...f, { key: `field_${f.length + 1}`, label: "Full name", page, x: 100, y: 600, size: 10, type: "text" }]); setSel(fields.length); }} className="mt-2 text-sm font-semibold">+ Add field</button>
     </Modal>
   );
 }

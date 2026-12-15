@@ -4,6 +4,7 @@ import { COMPANY_TZ } from "@/lib/dates";
 import { emailConfigured } from "@/lib/email";
 import { getAssignments } from "@/lib/tasks";
 import { SettingsView } from "./settings-view";
+import { isPlatformAdmin } from "@/lib/platform";
 
 export const metadata = { title: "Settings · Trucking ERP" };
 
@@ -48,6 +49,7 @@ export default async function SettingsPage() {
       timeZone={COMPANY_TZ}
       demoPersonas={process.env.ENABLE_DEMO_PERSONAS === "true"}
       impersonating={!!me.impersonatorId}
+      platformAdmin={isPlatformAdmin(me)}
       counts={{ loads: counts[0], drivers: counts[1], trucks: counts[2], invoices: counts[3], settlements: counts[4], audit: counts[5], documents: counts[6] }}
     />
   );

@@ -156,7 +156,7 @@ export type StatementLineInput = z.input<typeof lineSchema>;
 
 async function uniqueNumber(tx: Tx, base: string) {
   let n = base;
-  for (let i = 2; await tx.payStatement.findUnique({ where: { number: n }, select: { id: true } }); i++) n = `${base}-${i}`;
+  for (let i = 2; await tx.payStatement.findFirst({ where: { number: n }, select: { id: true } }); i++) n = `${base}-${i}`;
   return n;
 }
 
@@ -348,7 +348,7 @@ export async function quickAddLoad(input: QuickLoadInput): Promise<ActionResult<
     const { loadTotalCents, driverGrossCents } = await import("@/lib/pay");
     const rows = await db.load.findMany({ select: { loadNumber: true } });
     const max = rows.reduce((m, r) => Math.max(m, /^LD-\d+$/.test(r.loadNumber) ? parseInt(r.loadNumber.slice(3), 10) : 0), 9000);
-    const loadNumber = v.tripNumber && !(await db.load.findUnique({ where: { loadNumber: v.tripNumber } })) ? v.tripNumber : `LD-${max + 1}`;
+    const loadNumber = v.tripNumber && !(await db.load.findFirst({ where: { loadNumber: v.tripNumber } })) ? v.tripNumber : `LD-${max + 1}`;
     const pickup = fromDateTimeInput(`${v.pickupDate}T08:00`);
     const rateCents = dollarsToCents(v.rate);
     const out = await db.$transaction(async (tx) => {

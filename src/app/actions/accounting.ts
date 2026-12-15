@@ -88,7 +88,7 @@ export async function invoiceLoad(input: InvoiceInput): Promise<ActionResult> {
     // The same load invoiced twice, or the same invoice number used twice.
     const [sameLoad, sameNumber] = await Promise.all([
       db.invoice.findUnique({ where: { loadId: v.loadId }, select: { id: true, number: true } }),
-      db.invoice.findUnique({ where: { number: v.number }, select: { id: true, number: true } }),
+      db.invoice.findFirst({ where: { number: v.number }, select: { id: true, number: true } }),
     ]);
     if (sameLoad) throw new RuleError(`This load is already invoiced on ${sameLoad.number}.`);
     if (sameNumber) return { ok: false, error: `Invoice number ${v.number} is already used.`, fieldErrors: { number: "Already used" }, duplicate: { message: `Invoice number ${v.number} is already used.`, href: `/accounting?open=${sameNumber.id}`, entityType: "Invoice", entityId: sameNumber.id } };

@@ -2,7 +2,7 @@ import "server-only";
 import { cache } from "react";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { db } from "./db";
+import { rawDb as db } from "./db";
 import { can, homeFor, type Permission } from "./permissions";
 import { SESSION_COOKIE, SESSION_TTL_SECONDS, signSession, verifySession } from "./session-token";
 import type { Role } from "@prisma/client";
@@ -16,6 +16,8 @@ export type CurrentUser = {
   dispatcherId: string | null;
   /** Set when an Owner is viewing the app as this user (demo persona switch). */
   impersonatorId: string | null;
+  /** The company this person works for; all data is limited to it. */
+  companyId: string | null;
 };
 
 export async function createSession(user: { id: string; role: Role }, actorId?: string) {
@@ -41,7 +43,7 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
   if (!session) return null;
   const user = await db.user.findUnique({
     where: { id: session.uid },
-    select: { id: true, name: true, email: true, role: true, active: true, driverId: true, dispatcherId: true, sessionsValidAfter: true },
+    select: { id: true, name: true, email: true, role: true, active: true, driverId: true, dispatcherId: true, sessionsValidAfter: true, companyId: true },
   });
   if (!user || !user.active) return null;
   // Reject sessions issued before a password change/reset, deactivation or role change.
@@ -54,7 +56,7 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
     if (process.env.ENABLE_DEMO_PERSONAS !== "true" || !actor?.active || actor.role !== "OWNER") return null;
     impersonatorId = session.actorId;
   }
-  return { id: user.id, name: user.name, email: user.email, role: user.role, driverId: user.driverId, dispatcherId: user.dispatcherId, impersonatorId };
+  return { id: user.id, name: user.name, email: user.email, role: user.role, driverId: user.driverId, dispatcherId: user.dispatcherId, impersonatorId, companyId: user.companyId };
 });
 
 /** For pages: redirect to login when signed out, or to the role's home page when lacking permission. */

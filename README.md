@@ -75,6 +75,13 @@ these users. **Set it to `"false"` in production.**
 | `RESEND_API_KEY`, `EMAIL_FROM` | Email reminders (Resend). Without them reminders show in the app only. |
 | `CRON_SECRET` | Protects `/api/cron/tasks` (daily job in `vercel.json`: tasks, reminders, monthly premiums / repeating expenses). |
 | `APP_URL` | Link used in reminder emails (optional on Vercel). |
+| `PLATFORM_ADMIN_EMAILS` | Comma-separated Owner emails allowed to add companies (Settings → Companies). |
+
+### More than one company
+
+Every record has a `companyId`. `db` (`src/lib/db.ts`) limits every query to the signed-in person's company;
+`rawDb` is used only for sign-in and for jobs that loop over companies (`runAsCompany`). Load, unit, invoice and
+statement numbers are unique per company. Emails are unique across all companies (one sign-in = one company).
 
 The migration `20261215000000_premier_upgrade` also fixes existing data: links every fuel receipt and maintenance service to its expense, writes pay lines for existing statements, capitalizes city names, and stops fuel advances on unpaid load pay.
 

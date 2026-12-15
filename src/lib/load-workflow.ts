@@ -73,7 +73,8 @@ export async function transitionLoad(tx: Tx, user: CurrentUser, loadId: string, 
   if (to === "IN_TRANSIT") data.pickedUpAt = now;
   if (to === "DELIVERED") data.deliveredAt = now;
   if (to === "AVAILABLE") {
-    Object.assign(data, { driverId: null, truckId: null, trailerId: null, lockedPayMethod: null, lockedPayRate: null, dispatchedAt: null });
+    // A load removed from a driver moves to the holding area with its rate con, until it is put back or deleted for good.
+    Object.assign(data, { driverId: null, truckId: null, trailerId: null, lockedPayMethod: null, lockedPayRate: null, dispatchedAt: null, holding: true });
   }
   const res = await tx.load.updateMany({ where: { id: load.id, status: load.status }, data });
   if (res.count !== 1) throw new WorkflowError(`${load.loadNumber} was just updated by someone else. Refresh and try again.`);

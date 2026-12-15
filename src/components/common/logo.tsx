@@ -5,7 +5,7 @@ export function Logo({ size = 40, className = "", priority = false }: { size?: n
   return (
     <Image
       src={size > 160 ? "/logo@2x.jpg" : "/logo.jpg"}
-      alt="Premier Transport Group Inc."
+      alt="Company logo"
       width={Math.round((size * 4) / 3)}
       height={size}
       priority={priority}

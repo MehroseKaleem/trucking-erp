@@ -13,6 +13,7 @@ import { PapersPanel } from "@/components/common/papers-panel";
 import { Button } from "@/components/ui/button";
 import { useForm } from "@/components/common/use-form";
 import { askDuplicate } from "@/components/common/duplicate-host";
+import { moveLoadToDriver } from "@/app/actions/loads";
 import { downloadCsv } from "@/components/loads/load-utils";
 import {
   approveStatement, cancelStatement, createAdjustment, createStatement, draftStatement, payStatement, quickAddLoad, statementForPaidLoads,
@@ -31,7 +32,8 @@ type SRow = Settlement & {
 };
 type Line = Omit<PayLine, "quantity"> & { quantity: number | null };
 type StRow = Omit<PayStatement, never> & { payeeName: string; taxId: string | null; lines: Line[] };
-type People = { drivers: { id: string; name: string }[]; dispatchers: { id: string; name: string }[]; team: { id: string; name: string; payType: string; payAmountCents: number }[] };
+type Person = { id: string; name: string; employmentStatus?: string };
+type People = { drivers: Person[]; dispatchers: Person[]; team: (Person & { payType: string; payAmountCents: number })[] };
 type Period = { weekStart: string; payDate: string; dispatcherPayDate: string };
 
 const ST_LABEL: Record<StatementStatus, string> = { PENDING_APPROVAL: "Waiting for approval", APPROVED: "Approved — waiting to be paid", PAID: "Paid" };
@@ -55,6 +57,7 @@ export function SettlementsView({
   const [viewing, setViewing] = useState<StRow | null>(null);
   const [payingSt, setPayingSt] = useState<StRow | null>(null);
   const [adjusting, setAdjusting] = useState<SRow | null>(null);
+  const [moving, setMoving] = useState<SRow | null>(null);
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [year, setYear] = useState(todayInCompanyTz().slice(0, 4));
   const [pending, start] = useTransition();
@@ -203,7 +206,10 @@ export function SettlementsView({
                     <Td className="text-slate-600">{s.lane ?? s.memo}</Td>
                     <Td className="text-right font-mono">{s.load ? formatMoney(s.load.rateCents + s.load.extrasCents) : "—"}</Td>
                     <Td className="text-right font-mono font-bold">{formatMoney(s.netCents)}</Td>
-                    <Td className="text-right">{s.load && <button onClick={() => setAdjusting(s)} className="rounded-md px-2 py-1 text-xs font-semibold text-slate-600 hover:bg-slate-100">Adjust</button>}</Td>
+                    <Td className="text-right whitespace-nowrap">
+                      {s.load && <button onClick={() => setAdjusting(s)} className="rounded-md px-2 py-1 text-xs font-semibold text-slate-600 hover:bg-slate-100">Adjust</button>}
+                      {s.load && <button onClick={() => setMoving(s)} className="rounded-md px-2 py-1 text-xs font-semibold text-slate-600 hover:bg-slate-100">Move to another driver</button>}
+                    </Td>
                   </tr>
                 ))}
               </tbody>
@@ -261,6 +267,7 @@ export function SettlementsView({
         />
       )}
       {adjusting && <AdjustDialog s={adjusting} onClose={() => setAdjusting(null)} />}
+      {moving && <MoveDialog s={moving} drivers={people.drivers} onClose={() => setMoving(null)} />}
     </>
   );
 }
@@ -316,6 +323,9 @@ function StatementEditor({
   useEffect(() => setPayDate(suggestedPayDate), [suggestedPayDate]);
   const [lines, setLines] = useState<EditLine[] | null>(null);
   const [finalPayment, setFinal] = useState(false);
+  // Leaving the company: the last settlement turns on "final payment" (prints a Notice of final payment).
+  const leaving = [...people.drivers, ...people.dispatchers, ...people.team].find((p) => p.id === payeeId)?.employmentStatus;
+  useEffect(() => setFinal(!!leaving && leaving !== "ACTIVE"), [leaving]);
   const [notes, setNotes] = useState("");
   const [loading, setLoading] = useState(false);
   const [adding, setAdding] = useState(false);
@@ -369,7 +379,7 @@ function StatementEditor({
         </Field>
         <Field label="Person">
           <NativeSelect value={payeeId} disabled={lockPayee} onChange={(e) => setPayeeId(e.target.value)}>
-            {list.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+            {list.map((p) => <option key={p.id} value={p.id}>{p.name}{p.employmentStatus && p.employmentStatus !== "ACTIVE" ? ` (${p.employmentStatus.toLowerCase()})` : ""}</option>)}
           </NativeSelect>
         </Field>
         {monthly ? (
@@ -452,6 +462,30 @@ function AdjustDialog({ s, onClose }: { s: SRow; onClose: () => void }) {
         <Field label="Reason" error={errors.memo}><TextInput {...bind("memo")} /></Field>
       </div>
       <p className="mt-3 flex items-center gap-1.5 text-xs text-slate-500"><Paperclip className="size-3.5" /> For cash advances use Advances &amp; Reimbursements instead.</p>
+    </Modal>
+  );
+}
+
+/** Moving a load to another contractor: the person is picked by hand and "Yes, change it" is ticked. Nothing changes on a guess. */
+function MoveDialog({ s, drivers, onClose }: { s: SRow; drivers: Person[]; onClose: () => void }) {
+  const [driverId, setDriverId] = useState("");
+  const [sure, setSure] = useState(false);
+  const [pending, start] = useTransition();
+  return (
+    <Modal open onOpenChange={(o) => !o && onClose()} title={`Move ${s.load?.loadNumber} to another driver`} description={`Now paid to ${s.driver.name}`} size="md"
+      footer={<><Button variant="outline" onClick={onClose}>Cancel</Button><Button disabled={pending || !driverId || !sure} onClick={() => start(async () => { const r = await moveLoadToDriver({ loadId: s.loadId!, driverId, confirm: true }); if (r.ok) { toast.success(r.message); onClose(); } else toast.error(r.error); })}>{pending && <Loader2 className="animate-spin" />} Move</Button></>}>
+      <div className="space-y-4">
+        <Field label="Pay this load to">
+          <NativeSelect value={driverId} onChange={(e) => setDriverId(e.target.value)}>
+            <option value="">Pick the driver…</option>
+            {drivers.filter((d) => d.id !== s.driverId).map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+          </NativeSelect>
+        </Field>
+        <label className="flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+          <input type="checkbox" className="size-4" checked={sure} onChange={(e) => setSure(e.target.checked)} />
+          Yes, change it — move {s.load?.loadNumber} from {s.driver.name} to {drivers.find((d) => d.id === driverId)?.name ?? "the driver I picked"}
+        </label>
+      </div>
     </Modal>
   );
 }

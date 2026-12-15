@@ -1,4 +1,4 @@
-import { db } from "@/lib/db";
+import { rawDb, runAsCompany } from "@/lib/db";
 import { ApplyForm } from "./apply-form";
 
 export const metadata = { title: "Driver application" };
@@ -6,11 +6,12 @@ export const metadata = { title: "Driver application" };
 /** Public online driver application (opened from a link the company sends). */
 export default async function ApplyPage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
-  const [link, company, forms] = await Promise.all([
-    db.applicationLink.findUnique({ where: { token } }),
-    db.company.findFirst({ select: { name: true, phone: true } }),
-    db.hiringForm.findMany({ where: { active: true }, select: { id: true, name: true, fields: true } }),
-  ]);
+  const link = await rawDb.applicationLink.findUnique({ where: { token } });
+  // The page shows the company that sent the link, and only its hiring forms.
+  const [company, forms] = await runAsCompany(link?.companyId ?? null, () => Promise.all([
+    rawDb.company.findFirst({ where: link?.companyId ? { id: link.companyId } : {}, select: { name: true, phone: true } }),
+    link?.companyId ? rawDb.hiringForm.findMany({ where: { active: true, companyId: link.companyId }, select: { id: true, name: true, fields: true } }) : Promise.resolve([]),
+  ]));
   const ok = !!link && link.active && (!link.expiresAt || link.expiresAt > new Date());
   return (
     <main className="min-h-dvh bg-slate-100 px-4 py-8 text-slate-900">
