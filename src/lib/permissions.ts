@@ -15,6 +15,16 @@ export type Permission =
   | "documents:view" | "documents:edit"
   | "reports:view" | "reports:export"
   | "users:manage" | "settings:manage" | "audit:view"
+  | "driverpay:view" // pay rates and paid totals on Drivers (not for Dispatchers)
+  | "tasks:view"
+  | "owners:view" | "owners:edit"
+  | "policies:view" | "policies:edit"
+  | "advances:view" | "advances:edit"
+  | "team:view" | "team:edit"
+  | "checks:view"
+  | "settlements:own" // a dispatcher prepares their own weekly settlement
+  | "hiring:manage" | "letters:manage" | "timeoff:decide"
+  | "incidents:report" | "incidents:money"
   | "driver-portal";
 
 const ALL: Permission[] = [
@@ -25,24 +35,34 @@ const ALL: Permission[] = [
   "ar:view", "ar:edit", "expenses:view", "expenses:edit", "fuel:view", "fuel:edit",
   "maintenance:view", "maintenance:edit", "documents:view", "documents:edit",
   "reports:view", "reports:export", "users:manage", "settings:manage", "audit:view",
+  "driverpay:view", "tasks:view", "owners:view", "owners:edit", "policies:view", "policies:edit", "advances:view", "advances:edit",
+  "team:view", "team:edit", "checks:view", "hiring:manage", "letters:manage", "timeoff:decide", "incidents:report", "incidents:money",
 ];
 
 // Each role sees only the screens for its own job. Only the Owner sees everything.
 export const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
   OWNER: ALL,
   // Loads, dispatch board, driver availability, equipment, brokers, and their own commission card.
+  // Truck & trailer papers: view and print. Driver pay: hidden.
   DISPATCHER: [
     "loads:view", "loads:edit", "loads:status", "dispatch",
     "drivers:view", "fleet:view", "customers:view", "customers:edit", "dispatchers:view",
+    "documents:view", "tasks:view", "settlements:own", "incidents:report",
   ],
   // Money: dashboard, loads (read-only), driver pay, invoices, expenses, fuel, reports.
+  // Accountant sees insurance, IFTA, UCR and lease papers.
   ACCOUNTANT: [
     "dashboard:view", "loads:view", "customers:view",
     "settlements:view", "settlements:create", "settlements:pay", "ar:view", "ar:edit",
     "expenses:view", "expenses:edit", "fuel:view", "fuel:edit", "reports:view", "reports:export", "audit:view",
+    "drivers:view", "driverpay:view", "documents:view", "tasks:view", "owners:view", "policies:view", "policies:edit",
+    "advances:view", "advances:edit", "team:view", "checks:view", "incidents:money",
   ],
   // Equipment: trucks, trailers, maintenance, compliance documents, fuel.
-  FLEET: ["fleet:view", "fleet:edit", "maintenance:view", "maintenance:edit", "documents:view", "documents:edit", "fuel:view", "fuel:edit"],
+  FLEET: [
+    "fleet:view", "fleet:edit", "maintenance:view", "maintenance:edit", "documents:view", "documents:edit", "fuel:view", "fuel:edit",
+    "drivers:view", "tasks:view", "policies:view", "hiring:manage", "incidents:report",
+  ],
   // Their own trip and earnings only.
   DRIVER: ["driver-portal"],
 };

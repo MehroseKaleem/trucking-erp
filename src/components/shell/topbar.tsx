@@ -10,6 +10,8 @@ import { cn } from "@/lib/utils";
 import { ROLE_LABEL, ROLE_PERSONA } from "@/lib/permissions";
 import { logout, switchPersona } from "@/app/actions/auth";
 import { Splash } from "./splash";
+import { NotificationBell } from "./notification-bell";
+import { DocumentsButton } from "./documents-button";
 
 type Persona = { id: string; name: string; role: Role };
 
@@ -20,11 +22,13 @@ export function TopBar({
   user,
   personas,
   demo,
+  unread = 0,
 }: {
   company: { name: string; dotNumber: string };
   user: { id: string; name: string; role: Role };
   personas: Persona[];
   demo: boolean;
+  unread?: number;
 }) {
   const [pending, start] = useTransition();
 
@@ -117,6 +121,8 @@ export function TopBar({
               ))}
             </div>
           )}
+          <DocumentsButton />
+          <NotificationBell initialUnread={unread} />
           <button
             onClick={openMobilePreview}
             title="Open mobile preview"

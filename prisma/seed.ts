@@ -12,6 +12,11 @@ const day = (d: string) => new Date(`${d}T00:00:00.000Z`); // @db.Date columns
 export const DEMO_PASSWORD = "Password123!";
 
 async function wipe() {
+  for (const t of [
+    "taskReminder", "task", "notification", "checkResolution", "paperCheck", "payLine", "advance", "payPeriod", "ownerShare", "owner",
+    "policyUnit", "insurancePolicy", "recurringExpense", "truckPair", "truckEquipment", "loadCharge", "tireRecord", "incident", "fuelImport",
+    "timeOffRequest", "letter", "letterTemplate", "hiringSubmission", "hiringForm", "driverApplication", "applicationLink", "teamMember",
+  ] as const) await (db[t] as unknown as { deleteMany: () => Promise<unknown> }).deleteMany();
   await db.auditLog.deleteMany();
   await db.settlement.deleteMany();
   await db.payStatement.deleteMany();
@@ -343,13 +348,82 @@ async function main() {
   // ── Company compliance documents
   await db.document.createMany({
     data: [
-      { entityType: "Company", name: "MC Operating Authority (MC-1284410)", category: "Authority" },
+      { entityType: "Company", name: "MC Operating Authority (MC-1284410)", category: "Operating Authority" },
       { entityType: "Company", name: "Certificate of Insurance — Progressive", category: "Insurance", expiresAt: day("2027-03-01") },
       { entityType: "Company", name: "IFTA License (TX)", category: "IFTA", expiresAt: day("2026-12-31") },
-      { entityType: "Company", name: "UCR Registration 2026", category: "Registration", expiresAt: day("2026-12-31") },
-      { entityType: "Company", name: "IRP Cab Card Fleet", category: "Registration", expiresAt: day("2027-03-31") },
+      { entityType: "Company", name: "UCR Registration 2026", category: "UCR", expiresAt: day("2026-12-31") },
+      { entityType: "Company", name: "IRP Cab Card Fleet", category: "IRP / Cab Card", expiresAt: day("2027-03-31") },
     ],
   });
+
+  // ── Premier examples from the upgrade list ────────────────────────────────
+  // Box trucks: each with its own inside size and equipment.
+  const t572 = await db.truck.create({
+    data: {
+      unitNumber: "572", truckType: "BOX_TRUCK", cabType: "—", make: "Isuzu", model: "NRR 26' Box", year: 2023, vin: "54DK6S163PSG57201", plate: "TX-B57201", plateState: "TX",
+      odometer: 61200, mpgTenths: 105, status: "AVAILABLE", dotInspectionExpiry: day("2027-05-10"), registrationExpiry: day("2027-04-30"), dispatcherId: sarah.id,
+      insideLengthIn: 314, insideWidthIn: 98, insideHeightIn: 102, rearDoorWidthIn: 92, rearDoorHeightIn: 96, deckHeightIn: 48, liftgateCapacityLbs: 3000, maxPayloadLbs: 10000,
+      equipment: { create: [{ item: "LIFTGATE", count: 1 }, { item: "PALLET_JACK", count: 1 }, { item: "LOAD_BARS_STRAPS", count: 12 }, { item: "MOVING_BLANKETS", count: 24 }] },
+    },
+  });
+  const t578 = await db.truck.create({
+    data: {
+      unitNumber: "578", truckType: "BOX_TRUCK", cabType: "—", make: "Hino", model: "L6 24' Box", year: 2022, vin: "5PVNJ8JV8N4S57801", plate: "TX-B57801", plateState: "TX",
+      odometer: 88400, mpgTenths: 110, status: "AVAILABLE", dotInspectionExpiry: day("2027-02-20"), registrationExpiry: day("2027-02-28"), dispatcherId: kevin.id,
+      insideLengthIn: 288, insideWidthIn: 94, insideHeightIn: 90, rearDoorWidthIn: 88, rearDoorHeightIn: 86, maxPayloadLbs: 8000,
+      equipment: { create: [{ item: "HAND_TRUCK", count: 1 }, { item: "LOAD_BARS_STRAPS", count: 8 }] },
+    },
+  });
+  await db.truckPair.create({ data: { truckAId: t572.id, truckBId: t578.id } });
+  await db.truckPair.create({ data: { truckAId: t101.id, truckBId: t104.id } });
+
+  // Owners: John Smith 40% / Mary Jones 60% of Unit 101; John pays 100% of its truck payment. Company % for costs with no truck.
+  const john = await db.owner.create({ data: { name: "John Smith", email: "john.smith@example.com" } });
+  const mary = await db.owner.create({ data: { name: "Mary Jones", email: "mary.jones@example.com" } });
+  const from = day("2026-01-01");
+  await db.ownerShare.createMany({
+    data: [
+      { scope: "TRUCK", truckId: t101.id, ownerId: john.id, bps: 4000, effectiveFrom: from },
+      { scope: "TRUCK", truckId: t101.id, ownerId: mary.id, bps: 6000, effectiveFrom: from },
+      { scope: "TRUCK", truckId: t101.id, ownerId: john.id, bps: 10000, category: "TRUCK_PAYMENT", effectiveFrom: from },
+      { scope: "COMPANY", ownerId: john.id, bps: 4000, effectiveFrom: from },
+      { scope: "COMPANY", ownerId: mary.id, bps: 6000, effectiveFrom: from },
+    ],
+  });
+
+  // A liability policy covering Units 101, 104 and 108, split equally ($1,850 / 3 = $616.67 each).
+  await db.insurancePolicy.create({
+    data: {
+      carrier: "Progressive Commercial", policyNumber: "PGR-CA-2026-7781", type: "LIABILITY", startDate: day("2026-11-01"), endDate: day("2027-10-31"),
+      premiumCents: 185_000, premiumPeriod: "MONTHLY", splitMethod: "EQUAL",
+      units: { create: [t101, t104, t108].map((t) => ({ truckId: t.id, addedOn: day("2026-11-01") })) },
+    },
+  });
+
+  // Maria does safety paperwork for $2,000 a month.
+  await db.teamMember.create({ data: { name: "Maria Lopez", kind: "CONTRACTOR", payType: "MONTHLY", payAmountCents: 200_000, email: "maria.safety@example.com", startDate: day("2026-01-01") } });
+
+  // Every fuel receipt and maintenance service has its expense (the app keeps them in step from now on).
+  for (const f of await db.fuelPurchase.findMany()) {
+    const e = await db.expense.create({ data: { date: f.date, category: "FUEL", payee: f.location.split(",")[0], description: `Diesel fuel (${((f.gallonsTenths ?? 0) / 10).toFixed(1)} gal)`, truckId: f.truckId, method: "FUEL CARD", amountCents: f.totalCents, source: "FUEL", sourceId: f.id } });
+    await db.fuelPurchase.update({ where: { id: f.id }, data: { expenseId: e.id, cardLast4: f.paymentCard?.match(/(\d{4})$/)?.[1] ?? null } });
+  }
+  await db.expense.deleteMany({ where: { category: "REPAIRS_MAINTENANCE", source: null, payee: "FleetPride Heavy Duty Truck Parts" } });
+  for (const m of await db.maintenanceRecord.findMany()) {
+    const e = await db.expense.create({ data: { date: m.date, category: m.type === "Tires" ? "TIRES" : "REPAIRS_MAINTENANCE", payee: m.vendor, description: `${m.type}: ${m.description}`, truckId: m.truckId, trailerId: m.trailerId, method: "CARD", amountCents: m.costCents, source: "MAINTENANCE", sourceId: m.id } });
+    await db.maintenanceRecord.update({ where: { id: m.id }, data: { expenseId: e.id } });
+  }
+  // The statements' amounts as pay lines (bonus, and the old deductions for the record).
+  await db.payStatement.update({ where: { id: st038.id }, data: { payDate: day("2026-10-07"), lines: { create: [
+    { kind: "LOAD", description: "LD-9012 pay", loadId: ld9012.id, amountCents: 31_200, sortOrder: 1 },
+    { kind: "BONUS", description: "Safety / on-time bonus", amountCents: 7_500, sortOrder: 2 },
+  ] } } });
+  await db.payStatement.update({ where: { id: st039.id }, data: { payDate: day("2026-10-15"), lines: { create: [
+    { kind: "LOAD", description: "LD-9018 pay (26% of $2,800.00)", loadId: ld9018.id, rateText: "26%", baseCents: 280_000, amountCents: 72_800, sortOrder: 1 },
+    { kind: "DEDUCTION", description: "Fuel card", amountCents: -24_550, sortOrder: 2 },
+    { kind: "ADVANCE_REPAYMENT", description: "Cash advance repayment", amountCents: -10_000, sortOrder: 3 },
+    { kind: "DEDUCTION", description: "Insurance / escrow / other", amountCents: -10_000, sortOrder: 4 },
+  ] } } });
 
   await db.auditLog.create({
     data: { userId: owner.id, action: "USER_CREATED", entityType: "System", entityId: "seed", summary: "Sample data loaded" },

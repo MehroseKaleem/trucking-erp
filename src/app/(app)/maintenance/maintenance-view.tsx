@@ -1,10 +1,12 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useState, useTransition } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
+import { TiresSection, type TireRow } from "./tires";
 import { Download, Loader2, Pencil, Plus, Trash2, Wrench } from "lucide-react";
 import { toast } from "sonner";
-import type { EquipmentType, MaintenanceRecord, TrailerStatus, TruckStatus } from "@prisma/client";
+import type { MaintenanceRecord, TrailerStatus, TruckStatus } from "@prisma/client";
 import { PageHeader, StatCard, TableCard, Td, Th } from "@/components/common/page-header";
 import { Field, FilterSelect, NativeSelect, SearchInput, TextArea, TextInput } from "@/components/common/form";
 import { Modal } from "@/components/common/modal";
@@ -21,13 +23,15 @@ import type { ComplianceItem } from "@/lib/compliance";
 
 type Row = MaintenanceRecord & { truck: { unitNumber: string } | null; trailer: { unitNumber: string } | null };
 type TruckOpt = { id: string; unitNumber: string; make: string; model: string; odometer: number; status: TruckStatus };
-type TrailerOpt = { id: string; unitNumber: string; type: EquipmentType; status: TrailerStatus };
+type TrailerOpt = { id: string; unitNumber: string; type: string; status: TrailerStatus; reeferEngineHours: number | null };
 
 const unitOf = (r: Row) => (r.truck ? `Unit ${r.truck.unitNumber}` : `Trailer ${r.trailer?.unitNumber ?? "—"}`);
 
 export function MaintenanceView({
-  records, trucks, trailers, upcoming, canEdit,
-}: { records: Row[]; trucks: TruckOpt[]; trailers: TrailerOpt[]; upcoming: ComplianceItem[]; canEdit: boolean }) {
+  records, trucks, trailers, upcoming, canEdit, tires,
+}: { records: Row[]; trucks: TruckOpt[]; trailers: TrailerOpt[]; upcoming: ComplianceItem[]; canEdit: boolean; tires: TireRow[] }) {
+  const [tab, setTab] = useState<"service" | "tires">("service");
+  const sp = useSearchParams();
   const [q, setQ] = useState("");
   const [unit, setUnit] = useState("");
   const [type, setType] = useState("");
@@ -59,13 +63,20 @@ export function MaintenanceView({
         ? {
             assetType: r.truckId ? "TRUCK" : "TRAILER", assetId: (r.truckId ?? r.trailerId)!, date: toDateInput(r.date), type: r.type as MaintenanceInput["type"],
             vendor: r.vendor, description: r.description, odometer: r.odometer ? String(r.odometer) : "", cost: centsToDollarsInput(r.costCents),
-            nextDueDate: toDateInput(r.nextDueDate), unitStatus: "KEEP", recordExpense: false,
+            nextDueDate: toDateInput(r.nextDueDate), unitStatus: "KEEP", engineHours: r.engineHours != null ? String(r.engineHours) : "",
           }
         : {
             assetType: "TRUCK", assetId: trucks[0]?.id ?? "", date: today, type: "PM Service", vendor: "", description: "",
-            odometer: trucks[0] ? String(trucks[0].odometer) : "", cost: "", nextDueDate: "", unitStatus: "KEEP", recordExpense: true,
+            odometer: trucks[0] ? String(trucks[0].odometer) : "", cost: "", nextDueDate: "", unitStatus: "KEEP", engineHours: "",
           },
     });
+
+  useEffect(() => {
+    const id = sp.get("open");
+    const r = id ? records.find((x) => x.id === id) : null;
+    if (r && canEdit) open(r);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sp]);
 
   const remove = (r: Row) => {
     if (!window.confirm(`Delete the ${r.type} record for ${unitOf(r)}?`)) return;
@@ -109,6 +120,12 @@ export function MaintenanceView({
         <StatCard label="Due Within 30 Days" value={due30} valueClass={overdue ? "text-red-600" : due30 ? "text-orange-600" : ""} sub={overdue ? `${overdue} overdue` : "Nothing overdue"} />
       </div>
 
+      <div className="mb-6 flex h-11 w-fit items-center rounded-lg border border-slate-200 bg-slate-100 p-1">
+        {([["service", "Service & repairs"], ["tires", "Tire records"]] as const).map(([k, l]) => (
+          <button key={k} onClick={() => setTab(k)} className={`h-full rounded-md px-4 text-sm ${tab === k ? "bg-white font-medium text-slate-900 shadow-sm" : "text-slate-600"}`}>{l}</button>
+        ))}
+      </div>
+      {tab === "tires" ? <TiresSection tires={tires} trucks={trucks} canEdit={canEdit} /> : <>
       <section className="mb-6 rounded-xl border border-slate-200 bg-white p-5">
         <h2 className="font-bold text-slate-900">Upcoming &amp; Overdue (next 60 days)</h2>
         <p className="text-sm text-slate-500">PM schedules, DOT annual inspections and registrations</p>
@@ -163,7 +180,7 @@ export function MaintenanceView({
                   <Td className="text-slate-900">{r.type}</Td>
                   <Td className="max-w-[200px] text-slate-700">{r.vendor}</Td>
                   <Td className="max-w-[320px] text-slate-600">{r.description}</Td>
-                  <Td className="text-right font-mono text-slate-600">{r.odometer ? `${formatNumber(r.odometer)} mi` : "—"}</Td>
+                  <Td className="text-right font-mono text-slate-600">{r.odometer ? `${formatNumber(r.odometer)} mi` : r.engineHours != null ? `${formatNumber(r.engineHours)} hrs` : "—"}</Td>
                   <Td className="text-right font-mono font-bold">{formatMoney(r.costCents)}</Td>
                   <Td>
                     {r.nextDueDate ? (
@@ -188,6 +205,7 @@ export function MaintenanceView({
         </table>
       </TableCard>
 
+      </>}
       {form && <ServiceForm key={form.key} id={form.id} initial={form.values} trucks={trucks} trailers={trailers} onClose={() => setForm(null)} />}
     </>
   );
@@ -241,9 +259,15 @@ function ServiceForm({ id, initial, trucks, trailers, onClose }: { id: string | 
           <TextArea {...bind("description")} placeholder="PM-A: oil, filters, chassis lube, DOT walkaround" />
         </Field>
         <div className="grid gap-4 sm:grid-cols-3">
-          <Field label="Odometer (mi)" error={errors.odometer} hint={isTruck ? undefined : "Trailers have no odometer"}>
-            <TextInput inputMode="numeric" className="font-mono" disabled={!isTruck} {...bind("odometer")} />
-          </Field>
+          {isTruck ? (
+            <Field label="Odometer (mi)" error={errors.odometer}>
+              <TextInput inputMode="numeric" className="font-mono" {...bind("odometer")} />
+            </Field>
+          ) : (
+            <Field label="Reefer engine hours" error={errors.engineHours} hint="Reefer service is by engine hours">
+              <TextInput inputMode="numeric" className="font-mono" {...bind("engineHours")} />
+            </Field>
+          )}
           <Field label="Next Due Date" error={errors.nextDueDate} hint="Shows on the upcoming list"><TextInput type="date" {...bind("nextDueDate")} /></Field>
           <Field label="Unit Status" error={errors.unitStatus}>
             <NativeSelect {...bind("unitStatus")}>
@@ -253,12 +277,7 @@ function ServiceForm({ id, initial, trucks, trailers, onClose }: { id: string | 
             </NativeSelect>
           </Field>
         </div>
-        {!id && (
-          <label className="flex items-center gap-2 text-sm text-slate-700">
-            <input type="checkbox" className="size-4 accent-slate-900" checked={v.recordExpense} onChange={(e) => set("recordExpense", e.target.checked)} />
-            Also record the cost under Expenses → Repairs Maintenance (counts on the dashboard)
-          </label>
-        )}
+        <p className="rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600">The cost is recorded in Expenses automatically (Repairs &amp; Maintenance), so the Dashboard and Reports match this page.</p>
       </div>
     </Modal>
   );

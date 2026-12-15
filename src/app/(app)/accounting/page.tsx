@@ -19,7 +19,7 @@ export default async function AccountingPage() {
     db.load.findMany({
       where: { status: "DELIVERED" },
       orderBy: { deliveredAt: "asc" },
-      select: { id: true, loadNumber: true, rateCents: true, deliveredAt: true, customer: { select: { name: true, paymentTermsDays: true } } },
+      select: { id: true, loadNumber: true, rateCents: true, extrasCents: true, deliveredAt: true, customer: { select: { name: true, paymentTermsDays: true } } },
     }),
   ]);
   return <AccountingView invoices={invoices} readyToInvoice={readyToInvoice} canEdit={can(user.role, "ar:edit")} />;

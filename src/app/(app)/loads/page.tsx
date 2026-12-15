@@ -8,7 +8,7 @@ export const metadata = { title: "Loads · Trucking ERP" };
 export default async function LoadsPage({ searchParams }: { searchParams: Promise<{ status?: string }> }) {
   const user = await requireUser("loads:view");
   const { status } = await searchParams;
-  const [loads, customers, resources] = await Promise.all([getLoadRows(), getCustomerOptions(), getDispatchResources()]);
+  const [loads, customers, resources] = await Promise.all([getLoadRows("all", 1000, user.role === "DISPATCHER" ? user.dispatcherId : null), getCustomerOptions(), getDispatchResources(can(user.role, "driverpay:view"))]);
   return (
     <LoadsView
       loads={loads}

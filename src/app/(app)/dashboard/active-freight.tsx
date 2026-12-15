@@ -1,5 +1,7 @@
 "use client";
 
+import { ListLabel } from "@/components/common/lists-context";
+
 import { CardTable } from "@/components/common/table-card";
 import { useState } from "react";
 import Link from "next/link";
@@ -7,7 +9,7 @@ import { ArrowRight } from "lucide-react";
 import { DispatchDialog, type DispatchLoad } from "@/components/loads/dispatch-dialog";
 import { PRIMARY_ACTION, useLoadActions } from "@/components/loads/use-load-actions";
 import { cityState, destinationOf, originOf, toDispatchLoad } from "@/components/loads/load-utils";
-import { EQUIPMENT_LABEL, LoadStatusText } from "@/components/common/status";
+import { LoadStatusText } from "@/components/common/status";
 import { Td, Th } from "@/components/common/page-header";
 import { formatMoney } from "@/lib/money";
 import type { DispatchResources, LoadRow } from "@/lib/queries";
@@ -59,7 +61,7 @@ export function ActiveFreight({
                     <p className="font-mono text-xs text-slate-500">{l.totalMiles} total mi ({l.loadedMiles} loaded)</p>
                   </Td>
                   <Td className="max-w-[200px]">
-                    <p className="text-slate-900">{EQUIPMENT_LABEL[l.equipmentType]}</p>
+                    <p className="text-slate-900"><ListLabel kind="EQUIPMENT_TYPE" code={l.equipmentType} /></p>
                     <p className="truncate text-xs text-slate-500">{l.commodity ?? "—"}</p>
                   </Td>
                   <Td>

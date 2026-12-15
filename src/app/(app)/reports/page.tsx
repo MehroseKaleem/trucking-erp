@@ -2,7 +2,7 @@ import type { Prisma } from "@prisma/client";
 import { requireUser } from "@/lib/auth";
 import { can } from "@/lib/permissions";
 import { db } from "@/lib/db";
-import { getReport } from "@/lib/reports";
+import { getLoadProfit, getReport, getWeeklyPnl } from "@/lib/reports";
 import { fromZonedTime } from "date-fns-tz";
 import { COMPANY_TZ, todayInCompanyTz } from "@/lib/dates";
 import { ReportsView } from "./reports-view";
@@ -21,10 +21,12 @@ export default async function ReportsPage({
   const sp = await searchParams;
   const today = todayInCompanyTz();
   const range = { from: isDay(sp.from) ? sp.from! : `${today.slice(0, 4)}-01-01`, to: isDay(sp.to) ? sp.to! : today };
-  const tab = sp.tab === "fleet" || sp.tab === "audit" ? sp.tab : "pnl";
+  const tab = sp.tab === "fleet" || sp.tab === "audit" || sp.tab === "weekly" || sp.tab === "loads" || sp.tab === "estimator" ? sp.tab : "pnl";
   const canAudit = can(me.role, "audit:view");
 
-  const report = tab === "audit" ? null : await getReport(range);
+  const report = tab === "pnl" || tab === "fleet" ? await getReport(range) : null;
+  const weekly = tab === "weekly" ? await getWeeklyPnl(range) : null;
+  const byLoad = tab === "loads" ? await getLoadProfit(range) : null;
 
   let audit = null;
   if (tab === "audit" && canAudit) {
@@ -43,5 +45,5 @@ export default async function ReportsPage({
     audit = { rows, total, page, pages: Math.max(1, Math.ceil(total / PAGE)), users };
   }
 
-  return <ReportsView tab={tab} range={range} report={report} audit={audit} canAudit={canAudit} canExport={can(me.role, "reports:export")} />;
+  return <ReportsView tab={tab} range={range} report={report} weekly={weekly} byLoad={byLoad} audit={audit} canAudit={canAudit} canExport={can(me.role, "reports:export")} />;
 }

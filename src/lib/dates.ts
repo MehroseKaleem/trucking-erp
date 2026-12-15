@@ -71,12 +71,14 @@ export function monthOf(d: Date | string): string {
 }
 
 /** Stop appointment: "10/22/2026 6:00 AM", or just "10/22/2026" when no time was given. */
-export function fmtAppt(s: { appointmentAt: Date | string; hasTime?: boolean | null }): string {
+export function fmtAppt(s: { appointmentAt: Date | string | null; hasTime?: boolean | null } | null | undefined): string {
+  if (!s?.appointmentAt) return "No date yet";
   return s.hasTime === false ? fmtDate(s.appointmentAt) : fmtDateTime(s.appointmentAt);
 }
 
 /** Split an appointment into <input type="date"> / <input type="time"> values (company time). */
-export function apptToInputs(s: { appointmentAt: Date | string; hasTime?: boolean | null }): { date: string; time: string } {
+export function apptToInputs(s: { appointmentAt: Date | string | null; hasTime?: boolean | null }): { date: string; time: string } {
+  if (!s.appointmentAt) return { date: "", time: "" };
   const d = new Date(s.appointmentAt);
   return {
     date: formatInTimeZone(d, COMPANY_TZ, "yyyy-MM-dd"),

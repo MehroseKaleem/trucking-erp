@@ -3,7 +3,9 @@ import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { fmtDay, fmtAppt } from "@/lib/dates";
 import { formatMoney, formatNumber } from "@/lib/money";
-import { EQUIPMENT_LABEL } from "@/components/common/status";
+import { getLists } from "@/lib/lists";
+import { labelOf } from "@/lib/list-kinds";
+import { CHARGE_TYPES } from "@/lib/catalog";
 import { Line, PrintDoc } from "../../doc";
 
 export const metadata = { title: "Freight Invoice" };
@@ -13,9 +15,10 @@ export default async function InvoicePrint({ params }: { params: Promise<{ id: s
   const { id } = await params;
   const inv = await db.invoice.findUnique({
     where: { id },
-    include: { customer: true, load: { include: { stops: { orderBy: { sequence: "asc" } } } } },
+    include: { customer: true, load: { include: { stops: { orderBy: { sequence: "asc" } }, charges: true } } },
   });
   if (!inv) notFound();
+  const lists = await getLists();
   const paid = inv.amountCents - inv.balanceCents;
 
   return (
@@ -23,7 +26,7 @@ export default async function InvoicePrint({ params }: { params: Promise<{ id: s
       <section className="mt-6 grid grid-cols-2 gap-6">
         <div>
           <p className="text-xs font-bold tracking-wider text-slate-500 uppercase">Bill to</p>
-          <p className="text-base font-semibold">{inv.customer.name}</p>
+          <p className="text-base font-semibold">{inv.recipient ?? inv.customer.name}</p>
           <p>{[inv.customer.city, inv.customer.state].filter(Boolean).join(", ")}</p>
           {inv.customer.mcNumber && <p>MC #{inv.customer.mcNumber}</p>}
           {inv.customer.contactName && <p>Attn: {inv.customer.contactName}</p>}
@@ -54,7 +57,7 @@ export default async function InvoicePrint({ params }: { params: Promise<{ id: s
 
       <p className="mt-6 text-xs font-bold tracking-wider text-slate-500 uppercase">Shipment</p>
       <p>
-        {EQUIPMENT_LABEL[inv.load.equipmentType]}{inv.load.commodity ? ` · ${inv.load.commodity}` : ""} · {formatNumber(inv.load.weightLbs)} lbs · {inv.load.totalMiles} mi
+        {labelOf(lists, "EQUIPMENT_TYPE", inv.load.equipmentType)}{inv.load.commodity ? ` · ${inv.load.commodity}` : ""} · {formatNumber(inv.load.weightLbs)} lbs · {inv.load.totalMiles} mi
       </p>
       <table className="mt-3 w-full">
         <tbody>
@@ -73,8 +76,11 @@ export default async function InvoicePrint({ params }: { params: Promise<{ id: s
       </table>
 
       <section className="mt-6 ml-auto w-80">
-        <Line label="Line-haul freight charges" value={formatMoney(inv.amountCents)} />
-        {paid > 0 && <Line label="Payments received" value={`-${formatMoney(paid)}`} />}
+        <Line label="Line-haul freight charges" value={formatMoney(inv.load.rateCents)} />
+        {inv.load.charges.map((c) => <Line key={c.id} label={`${CHARGE_TYPES[c.type as keyof typeof CHARGE_TYPES] ?? c.type}${c.note ? ` — ${c.note}` : ""}`} value={formatMoney(c.amountCents)} />)}
+        {inv.amountCents !== inv.load.rateCents + inv.load.extrasCents && <Line label="Invoice adjustment" value={formatMoney(inv.amountCents - inv.load.rateCents - inv.load.extrasCents)} />}
+        <Line label="Invoice total" value={formatMoney(inv.amountCents)} />
+        {paid > 0 && <Line label={inv.factored ? "Paid by the factoring company" : "Payments received"} value={`-${formatMoney(paid)}`} />}
         <Line label="Balance due" value={formatMoney(inv.balanceCents)} strong />
       </section>
       {inv.factored && (

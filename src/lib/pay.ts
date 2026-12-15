@@ -2,7 +2,12 @@ import type { PayMethod } from "@prisma/client";
 import { formatBps, formatMoney } from "./money";
 
 export type PayTerms = { payMethod: PayMethod; payRate: number };
-export type LoadMiles = { loadedMiles: number; totalMiles: number; rateCents: number };
+export type LoadMiles = { loadedMiles: number; totalMiles: number; rateCents: number; extrasCents?: number | null };
+
+/** The load's total = line-haul rate + extra pay (detention, layover, lumper, TONU, extra stop). */
+export function loadTotalCents(l: { rateCents: number; extrasCents?: number | null }): number {
+  return l.rateCents + (l.extrasCents ?? 0);
+}
 
 /** Miles the driver is paid on under the given pay method. */
 export function payableMiles(method: PayMethod, load: LoadMiles): number {
@@ -19,15 +24,19 @@ export function driverGrossCents(terms: PayTerms, load: LoadMiles): number {
     case "PER_TOTAL_MILE":
       return Math.round(payableMiles(terms.payMethod, load) * terms.payRate);
     case "PERCENT_GROSS":
-      return Math.round((load.rateCents * terms.payRate) / 10000);
+      // Extra pay on a load is part of its total, so the driver gets their % of it too.
+      return Math.round((loadTotalCents(load) * terms.payRate) / 10000);
     case "FLAT_PER_LOAD":
       return terms.payRate;
   }
 }
 
-/** Net pay = gross pay minus any fuel advance on the load. */
-export function driverNetCents(grossCents: number, advanceCents: number): number {
-  return grossCents - advanceCents;
+/**
+ * Net load pay. Premier never takes fuel, insurance, escrow or other expenses out of driver pay —
+ * the only thing taken back is a cash advance, on the pay statement.
+ */
+export function driverNetCents(grossCents: number): number {
+  return grossCents;
 }
 
 /** Margin = customer rate minus driver gross pay. */

@@ -2,7 +2,7 @@ import "server-only";
 import type { LoadStatus, Prisma } from "@prisma/client";
 import { addDays } from "date-fns";
 import { audit } from "./audit";
-import { driverGrossCents, driverNetCents, payableMiles } from "./pay";
+import { driverGrossCents, driverNetCents, loadTotalCents, payableMiles } from "./pay";
 import { fromDateInput, todayInCompanyTz } from "./dates";
 import { can } from "./permissions";
 import type { CurrentUser } from "./auth";
@@ -47,14 +47,16 @@ function assertCanMove(user: CurrentUser, load: { driverId: string | null }, to:
   throw new WorkflowError("Your role does not allow changing load status.");
 }
 
-async function nextInvoiceNumber(tx: Tx): Promise<string> {
+export async function nextInvoiceNumber(tx: Tx): Promise<string> {
   const last = await tx.invoice.findFirst({ orderBy: { number: "desc" }, select: { number: true } });
   const n = last ? parseInt(last.number.replace(/\D/g, ""), 10) + 1 : 1001;
   return `INV-${n}`;
 }
 
 /** Move a load to `to`, applying every side effect of that step. Runs inside a transaction. */
-export async function transitionLoad(tx: Tx, user: CurrentUser, loadId: string, to: LoadStatus) {
+export type InvoiceOptions = { number?: string; amountCents?: number; recipient?: string | null; kind?: "BROKER" | "CUSTOMER"; issueDate?: Date };
+
+export async function transitionLoad(tx: Tx, user: CurrentUser, loadId: string, to: LoadStatus, invoiceOpts?: InvoiceOptions) {
   const load = await tx.load.findUnique({
     where: { id: loadId },
     include: { stops: { orderBy: { sequence: "asc" } }, customer: true, settlement: true, invoice: true },
@@ -116,6 +118,7 @@ export async function transitionLoad(tx: Tx, user: CurrentUser, loadId: string, 
           payRate: load.lockedPayRate ?? driver.payRate,
         };
         const gross = driverGrossCents(terms, load);
+        // Fuel is a company cost: nothing is taken out of the driver's load pay.
         const settlement = await tx.settlement.create({
           data: {
             loadId: load.id,
@@ -124,8 +127,8 @@ export async function transitionLoad(tx: Tx, user: CurrentUser, loadId: string, 
             payMethod: terms.payMethod,
             payRate: terms.payRate,
             grossCents: gross,
-            advanceCents: load.fuelAdvanceCents,
-            netCents: driverNetCents(gross, load.fuelAdvanceCents),
+            advanceCents: 0,
+            netCents: driverNetCents(gross),
             status: "DUE",
           },
         });
@@ -139,16 +142,19 @@ export async function transitionLoad(tx: Tx, user: CurrentUser, loadId: string, 
     }
     case "INVOICED": {
       if (!load.invoice) {
-        const issue = fromDateInput(todayInCompanyTz());
+        const issue = invoiceOpts?.issueDate ?? fromDateInput(todayInCompanyTz());
+        const amount = invoiceOpts?.amountCents ?? loadTotalCents(load);
         const invoice = await tx.invoice.create({
           data: {
-            number: await nextInvoiceNumber(tx),
+            number: invoiceOpts?.number || (await nextInvoiceNumber(tx)),
             loadId: load.id,
             customerId: load.customerId,
             issueDate: issue,
             dueDate: addDays(issue, load.customer.paymentTermsDays),
-            amountCents: load.rateCents,
-            balanceCents: load.rateCents,
+            amountCents: amount,
+            balanceCents: amount,
+            kind: invoiceOpts?.kind ?? "BROKER",
+            recipient: invoiceOpts?.recipient ?? load.customer.name,
           },
         });
         await audit(tx, {

@@ -414,3 +414,27 @@
 @keyframes fx-ping {
   75%, 100% { transform: scale(2.4); opacity: 0; }
 }
+
+/* A paper opened beside the page takes the right half on computers; the page shrinks to the left half. */
+@media (min-width: 768px) {
+  html.doc-panel-open main {
+    margin-right: 50vw;
+  }
+  html.doc-panel-open .modal-popup {
+    left: 25vw !important;
+    width: calc(50vw - 1.5rem) !important;
+    max-width: calc(50vw - 1.5rem) !important;
+  }
+}
+@media (max-width: 767px) {
+  html.doc-panel-open main {
+    padding-bottom: 52dvh;
+  }
+  html.doc-panel-open .modal-popup {
+    top: 25dvh !important;
+    max-height: calc(50dvh - 0.75rem) !important;
+  }
+}
+@media print {
+  @page { margin: 0.5in; }
+}

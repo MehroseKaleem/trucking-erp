@@ -1,15 +1,20 @@
 "use client";
 
+import { ListLabel } from "@/components/common/lists-context";
+
 import { useEffect, useState } from "react";
 import { Loader2 } from "lucide-react";
 import { Modal } from "@/components/common/modal";
-import { LoadStatusText, EQUIPMENT_LABEL } from "@/components/common/status";
+import { LoadStatusText } from "@/components/common/status";
 import { getLoadHistory, type LoadHistoryEntry } from "@/app/actions/loads";
 import { fmtDateTime, fmtAppt } from "@/lib/dates";
 import { formatMoney, formatNumber, formatPerMile } from "@/lib/money";
 import { payTermsLabel } from "@/lib/pay";
 import type { LoadRow } from "@/lib/queries";
 import { cityState, destinationOf, originOf } from "./load-utils";
+import { PapersPanel } from "@/components/common/papers-panel";
+import { CHARGE_TYPES } from "@/lib/catalog";
+import { formatLength } from "@/lib/dimensions";
 
 export function LoadDetails({ load, open, onOpenChange }: { load: LoadRow | null; open: boolean; onOpenChange: (o: boolean) => void }) {
   const [history, setHistory] = useState<LoadHistoryEntry[] | null>(null);
@@ -32,10 +37,15 @@ export function LoadDetails({ load, open, onOpenChange }: { load: LoadRow | null
       <div className="grid gap-6 md:grid-cols-2">
         <section className="space-y-3 text-sm">
           <Item label="Status"><LoadStatusText status={load.status} /></Item>
-          <Item label="Equipment / cargo">{EQUIPMENT_LABEL[load.equipmentType]} · {formatNumber(load.weightLbs)} lbs {load.commodity ? ` · ${load.commodity}` : ""}{load.temperature ? ` · ${load.temperature}` : ""}</Item>
+          <Item label="Equipment / cargo"><ListLabel kind="EQUIPMENT_TYPE" code={load.equipmentType} /> · {formatNumber(load.weightLbs)} lbs {load.commodity ? ` · ${load.commodity}` : ""}{load.temperature ? ` · ${load.temperature}` : ""}</Item>
           <Item label="Miles"><span className="font-mono">{load.totalMiles} total · {load.loadedMiles} loaded · {load.totalMiles - load.loadedMiles} dh</span></Item>
-          <Item label="Customer rate"><span className="font-mono">{formatMoney(load.rateCents)} ({formatPerMile(load.rateCents, load.totalMiles)})</span></Item>
-          {load.fuelAdvanceCents > 0 && <Item label="Fuel advance"><span className="font-mono">{formatMoney(load.fuelAdvanceCents)}</span></Item>}
+          <Item label="Customer rate"><span className="font-mono">{formatMoney(load.rateCents)}</span></Item>
+          {load.charges.map((c) => <Item key={c.id} label={CHARGE_TYPES[c.type as keyof typeof CHARGE_TYPES] ?? c.type}><span className="font-mono">{formatMoney(c.amountCents)}</span>{c.note ? ` · ${c.note}` : ""}</Item>)}
+          <Item label="Load total"><span className="font-mono font-semibold">{formatMoney(load.rateCents + load.extrasCents)} ({formatPerMile(load.rateCents + load.extrasCents, load.totalMiles)})</span></Item>
+          {load.rateConAmountCents != null && <Item label="Rate con says"><span className={`font-mono ${load.rateConAmountCents !== load.rateCents + load.extrasCents ? "text-orange-600" : ""}`}>{formatMoney(load.rateConAmountCents)}</span></Item>}
+          {(load.cargoLengthIn || load.cargoHeightIn || load.needsLiftgate) && <Item label="Cargo size">{[load.cargoLengthIn && `L ${formatLength(load.cargoLengthIn)}`, load.cargoWidthIn && `W ${formatLength(load.cargoWidthIn)}`, load.cargoHeightIn && `H ${formatLength(load.cargoHeightIn)}`, load.needsLiftgate && "needs liftgate"].filter(Boolean).join(" · ")}</Item>}
+          {load.oldLoadNumbers.length > 0 && <Item label="Earlier trip #">{load.oldLoadNumbers.join(", ")}</Item>}
+          {!destinationOf(load)?.appointmentAt && <Item label="Reminder"><span className="text-sky-700">Delivery date not set yet</span></Item>}
           <Item label="Driver / truck">{load.driver ? `${load.driver.name} · Unit ${load.truck?.unitNumber ?? "—"}${load.trailer ? ` · ${load.trailer.unitNumber}` : ""}` : "Unassigned"}</Item>
           {load.lockedPayMethod && load.lockedPayRate != null && (
             <Item label="Pay locked at dispatch">{payTermsLabel({ payMethod: load.lockedPayMethod, payRate: load.lockedPayRate }).main}</Item>
@@ -66,6 +76,10 @@ export function LoadDetails({ load, open, onOpenChange }: { load: LoadRow | null
           </ol>
         </section>
       </div>
+
+      <section className="mt-6">
+        <PapersPanel entityType="Load" entityId={load.id} title="Papers on this load (rate con, BOL, POD, temperature printout)" defaultCategory={load.equipmentType === "REEFER" ? "Temperature Record" : "Rate Confirmation"} />
+      </section>
 
       <section className="mt-6 border-t border-slate-200 pt-5">
         <p className="mb-3 text-xs font-bold tracking-wider text-slate-600 uppercase">Audit log</p>

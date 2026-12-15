@@ -4,20 +4,31 @@ import { z } from "zod";
 import { AuthError } from "./auth";
 import { WorkflowError } from "./load-workflow";
 import { dollarsToCents } from "./money";
+import { DuplicateFound, type DuplicateHit } from "./duplicates";
 
 export type ActionResult<T = undefined> =
   | { ok: true; data?: T; message?: string }
-  | { ok: false; error: string; fieldErrors?: Record<string, string> };
+  | { ok: false; error: string; fieldErrors?: Record<string, string>; duplicate?: DuplicateHit };
 
 /** Thrown for business-rule violations that should be shown to the user as-is. */
 export class RuleError extends Error {}
 
-export function fail(e: unknown): { ok: false; error: string } {
+export function fail(e: unknown): { ok: false; error: string; duplicate?: DuplicateHit } {
+  if (e instanceof DuplicateFound) return { ok: false, error: e.message, duplicate: e.hit };
   if (e instanceof AuthError || e instanceof WorkflowError || e instanceof RuleError) return { ok: false, error: e.message };
   const code = (e as { code?: string; meta?: { target?: string[] } }).code;
   if (code === "P2002") {
     const target = (e as { meta?: { target?: string[] } }).meta?.target?.join(", ") ?? "value";
-    return { ok: false, error: `That ${target} is already in use.` };
+    const plain: Record<string, string> = {
+      unitNumber: "unit number", vin: "VIN", email: "email", number: "number", policyNumber: "policy number",
+      loadId: "load (it already has an invoice)", periodKey: "month (this monthly item is already recorded)", token: "link",
+    };
+    const words = target.split(", ").map((t) => plain[t] ?? t.replace(/([A-Z])/g, " $1").toLowerCase()).join(", ");
+    return { ok: false, error: `That ${words} is already saved on another record.` };
+  }
+  if (code === "P2025") return { ok: false, error: "That record no longer exists. Refresh the page and try again." };
+  if (code === "P2003") {
+    return { ok: false, error: "This record is still used somewhere else, so it can't be changed or removed." };
   }
   console.error(e);
   return { ok: false, error: "Something went wrong. Please try again." };

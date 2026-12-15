@@ -10,7 +10,9 @@ import { Modal } from "@/components/common/modal";
 import { Button } from "@/components/ui/button";
 import { useForm } from "@/components/common/use-form";
 import { downloadCsv } from "@/components/loads/load-utils";
-import { invoiceLoad, recordInvoicePayment, setFactoring, type InvoicePaymentInput } from "@/app/actions/accounting";
+import { invoiceLoad, recordInvoicePayment, setFactoring, suggestInvoiceNumber, type InvoiceInput, type InvoicePaymentInput } from "@/app/actions/accounting";
+import { useEffect } from "react";
+import { useSearchParams } from "next/navigation";
 import { centsToDollarsInput, formatBps, formatMoney } from "@/lib/money";
 import { daysUntil, fmtDate, fmtDay, monthOf, todayInCompanyTz } from "@/lib/dates";
 import { cn } from "@/lib/utils";
@@ -20,7 +22,7 @@ type InvRow = Invoice & {
   load: { loadNumber: string; commodity: string | null };
   payments: InvoicePayment[];
 };
-type Ready = { id: string; loadNumber: string; rateCents: number; deliveredAt: Date | null; customer: { name: string; paymentTermsDays: number } };
+type Ready = { id: string; loadNumber: string; rateCents: number; extrasCents: number; deliveredAt: Date | null; customer: { name: string; paymentTermsDays: number } };
 
 function invoiceState(i: InvRow) {
   if (i.status === "PAID") return { label: "Paid", tone: "text-emerald-600", key: "PAID" };
@@ -41,7 +43,9 @@ export function AccountingView({ invoices, readyToInvoice, canEdit }: { invoices
   const overdue = open.filter((i) => daysUntil(i.dueDate) < 0);
   const thisMonth = monthOf(new Date());
   const collected = invoices.flatMap((i) => i.payments).filter((p) => p.date.toISOString().slice(0, 7) === thisMonth).reduce((s, p) => s + p.amountCents, 0);
-  const readyTotal = readyToInvoice.reduce((s, l) => s + l.rateCents, 0);
+  const readyTotal = readyToInvoice.reduce((s, l) => s + l.rateCents + l.extrasCents, 0);
+  const [invoicing, setInvoicing] = useState<Ready | null>(null);
+  const sp = useSearchParams();
 
   // Aging by days past due
   const buckets = [
@@ -60,12 +64,11 @@ export function AccountingView({ invoices, readyToInvoice, canEdit }: { invoices
     });
   }, [invoices, q, status]);
 
-  const createInvoice = (id: string) =>
-    start(async () => {
-      const r = await invoiceLoad(id);
-      if (r.ok) toast.success(r.message);
-      else toast.error(r.error);
-    });
+  useEffect(() => {
+    const id = sp.get("open");
+    const i = id ? invoices.find((x) => x.id === id) : null;
+    if (i) setDetails(i);
+  }, [sp, invoices]);
 
   const exportCsv = () =>
     downloadCsv(
@@ -90,7 +93,7 @@ export function AccountingView({ invoices, readyToInvoice, canEdit }: { invoices
         <StatCard label="Outstanding Receivables" value={formatMoney(ar)} sub={`${open.length} open invoice${open.length === 1 ? "" : "s"}`} />
         <StatCard label="Past Due" value={formatMoney(overdue.reduce((s, i) => s + i.balanceCents, 0))} valueClass={overdue.length ? "text-red-600" : ""} sub={overdue.length ? `${overdue.length} invoice(s) past terms` : "All invoices current within terms"} />
         <StatCard label="Collected This Month" value={formatMoney(collected)} valueClass="text-emerald-600" sub="Customer payments received" />
-        <StatCard label="Ready to Invoice" value={formatMoney(readyTotal)} sub={`${readyToInvoice.length} delivered load${readyToInvoice.length === 1 ? "" : "s"} not billed`} />
+        <StatCard label="Delivered, not invoiced" value={formatMoney(readyTotal)} sub={`${readyToInvoice.length} delivered load${readyToInvoice.length === 1 ? "" : "s"} — start an invoice when you are ready`} />
       </div>
 
       <div className="mb-6 grid gap-5 xl:grid-cols-[1fr_1fr]">
@@ -112,8 +115,8 @@ export function AccountingView({ invoices, readyToInvoice, canEdit }: { invoices
           </ul>
         </section>
         <section className="rounded-xl border border-slate-200 bg-white p-5">
-          <h2 className="font-bold text-slate-900">Ready to Invoice</h2>
-          <p className="text-sm text-slate-500">Delivered loads waiting for a customer invoice</p>
+          <h2 className="font-bold text-slate-900">Delivered loads without an invoice</h2>
+          <p className="text-sm text-slate-500">Start a broker or customer invoice on purpose (recipient, number and amount needed)</p>
           <div className="mt-3 divide-y divide-slate-100">
             {readyToInvoice.length === 0 && <p className="py-6 text-center text-sm text-slate-400">Every delivered load is billed.</p>}
             {readyToInvoice.map((l) => (
@@ -123,9 +126,9 @@ export function AccountingView({ invoices, readyToInvoice, canEdit }: { invoices
                   <p className="text-xs text-slate-500">Delivered {fmtDate(l.deliveredAt)} · Net {l.customer.paymentTermsDays}</p>
                 </div>
                 <div className="flex items-center gap-3">
-                  <span className="font-mono font-semibold">{formatMoney(l.rateCents)}</span>
+                  <span className="font-mono font-semibold">{formatMoney(l.rateCents + l.extrasCents)}</span>
                   {canEdit && (
-                    <button disabled={pending} onClick={() => createInvoice(l.id)} className="rounded-md bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100 disabled:opacity-50">
+                    <button disabled={pending} onClick={() => setInvoicing(l)} className="rounded-md bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100 disabled:opacity-50">
                       Create Invoice
                     </button>
                   )}
@@ -178,7 +181,8 @@ export function AccountingView({ invoices, readyToInvoice, canEdit }: { invoices
                   <Td className="text-right font-mono font-semibold">{formatMoney(i.balanceCents)}</Td>
                   <Td>
                     <p className={cn("text-sm font-semibold", st.tone)}>{st.label}</p>
-                    {i.factored && <p className="text-xs text-blue-600">Factored ({formatBps(i.factorAdvBps ?? 0)})</p>}
+                    {i.factored && <p className="text-xs text-blue-600">Factored ({formatBps(i.factorAdvBps ?? 0)} advance · fee {formatMoney(i.factorFeeCents ?? 0)}){i.status === "PAID" ? " — paid by the factor" : ""}</p>}
+                    {i.kind === "CUSTOMER" && <p className="text-xs text-slate-500">Customer invoice</p>}
                   </Td>
                   <Td>
                     <div className="flex items-center justify-end gap-2">
@@ -188,7 +192,7 @@ export function AccountingView({ invoices, readyToInvoice, canEdit }: { invoices
                       <a href={`/print/invoice/${i.id}`} target="_blank" className="rounded p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700" title="Print invoice" aria-label="Print invoice">
                         <Printer className="size-5" />
                       </a>
-                      {i.status === "UNPAID" && canEdit && (
+                      {i.status === "UNPAID" && !i.factored && canEdit && (
                         <button onClick={() => setPaying(i)} className="rounded-md bg-emerald-50 px-3 py-1.5 text-xs font-semibold whitespace-nowrap text-emerald-700 hover:bg-emerald-100">
                           Record Pay
                         </button>
@@ -203,8 +207,28 @@ export function AccountingView({ invoices, readyToInvoice, canEdit }: { invoices
       </TableCard>
 
       {paying && <RecordPayment inv={paying} onClose={() => setPaying(null)} />}
+      {invoicing && <NewInvoice load={invoicing} onClose={() => setInvoicing(null)} />}
       {details && <InvoiceDetails inv={details} canEdit={canEdit} onClose={() => setDetails(null)} />}
     </>
+  );
+}
+
+function NewInvoice({ load, onClose }: { load: Ready; onClose: () => void }) {
+  const { bind, set, errors, pending, submit } = useForm<InvoiceInput>({
+    loadId: load.id, kind: "BROKER", recipient: load.customer.name, number: "", amount: centsToDollarsInput(load.rateCents + load.extrasCents), issueDate: todayInCompanyTz(),
+  });
+  useEffect(() => { suggestInvoiceNumber().then((n) => set("number", n)).catch(() => undefined); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <Modal open onOpenChange={(o) => !o && onClose()} title={`Invoice ${load.loadNumber}`} description="Check the recipient, number and amount" size="md"
+      footer={<><Button variant="outline" className="h-10 px-5" onClick={onClose}>Cancel</Button><Button className="h-10 px-5" disabled={pending} onClick={() => submit(invoiceLoad, onClose)}>{pending && <Loader2 className="animate-spin" />} Create invoice</Button></>}>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label="Invoice type"><NativeSelect {...bind("kind")}><option value="BROKER">Broker invoice</option><option value="CUSTOMER">Customer invoice</option></NativeSelect></Field>
+        <Field label="Invoice number" required error={errors.number}><TextInput className="font-mono" {...bind("number")} /></Field>
+        <Field label="Bill to" required error={errors.recipient} className="sm:col-span-2"><TextInput {...bind("recipient")} /></Field>
+        <Field label="Amount ($)" required error={errors.amount} hint="Rate + extra pay"><TextInput inputMode="decimal" className="font-mono" {...bind("amount")} /></Field>
+        <Field label="Invoice date" error={errors.issueDate}><TextInput type="date" {...bind("issueDate")} /></Field>
+      </div>
+    </Modal>
   );
 }
 
@@ -281,9 +305,10 @@ function InvoiceDetails({ inv, canEdit, onClose }: { inv: InvRow; canEdit: boole
             </ul>
           )}
         </div>
-        {canEdit && inv.status === "UNPAID" && (
+        {canEdit && (inv.status === "UNPAID" || (inv.factored && !inv.factoredAt)) && (
           <div className="rounded-lg border border-slate-200 p-4">
             <p className="mb-3 text-xs font-bold tracking-wider text-slate-600 uppercase">Factoring</p>
+            <p className="mb-3 text-xs text-slate-500">The fee = the amount × (100% − advance %). Example: 95% advance on {formatMoney(inv.amountCents)} → fee {formatMoney(Math.round(inv.amountCents * (100 - (Number(pct) || 0)) / 100))}. Saving records the fee once and shows the invoice as paid by the factor.</p>
             <div className="flex flex-wrap items-end gap-3">
               <label className="flex items-center gap-2">
                 <input type="checkbox" className="size-4 accent-blue-600" checked={factored} onChange={(e) => setFactored(e.target.checked)} />

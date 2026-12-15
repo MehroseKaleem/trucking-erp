@@ -97,7 +97,8 @@ export function CustomersView({ customers, canEdit, defaultTerms = 30 }: { custo
                     {overLimit && <p className="text-xs font-semibold text-red-600">Over credit limit</p>}
                   </Td>
                   <Td className="text-right">
-                    <p className="font-mono font-bold text-slate-900">{formatMoney(c.priorRevenueCents + c.revenueCents)}</p>
+                    <p className="font-mono font-bold text-slate-900">{formatMoney(c.revenueCents)}</p>
+                    {c.priorRevenueCents > 0 && <p className="text-xs text-slate-400">+ {formatMoney(c.priorRevenueCents)} before this system (not in total)</p>}
                     <p className="text-xs text-slate-500">{c.loadCount} {c.loadCount === 1 ? "load" : "loads"} in system</p>
                   </Td>
                   <Td className="text-right font-mono font-bold text-slate-900">{formatMoney(c.balanceCents)}</Td>
@@ -168,7 +169,7 @@ function CustomerForm({ id, initial, onClose }: { id: string | null; initial: Cu
           </Field>
           <Field label="Credit Limit ($)" error={errors.creditLimit}><TextInput inputMode="decimal" className="font-mono" {...bind("creditLimit")} /></Field>
         </div>
-        <Field label="Revenue Before This System ($)" error={errors.priorRevenue} hint="Optional opening balance so Total Revenue includes past business" className="sm:w-1/2">
+        <Field label="Revenue Before This System ($)" error={errors.priorRevenue} hint="Shown for reference only. Total Revenue is calculated from the loads." className="sm:w-1/2">
           <TextInput inputMode="decimal" className="font-mono" {...bind("priorRevenue")} />
         </Field>
         {id && (

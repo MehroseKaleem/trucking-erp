@@ -63,6 +63,7 @@ export function PayDialog({
               <option value="ACH">ACH</option>
               <option value="CHECK">Check</option>
               <option value="CASH">Cash</option>
+              <option value="ZELLE">Zelle</option>
             </NativeSelect>
           </Field>
           <Field label="Reference" hint="Blank = auto-generate">

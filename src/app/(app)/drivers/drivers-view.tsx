@@ -1,6 +1,9 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
+import { useHosEnabled } from "@/components/common/lists-context";
 import { FileCheck2, FileWarning, Pencil, Plus } from "lucide-react";
 import type { Driver, LoadStatus, TruckStatus } from "@prisma/client";
 import { PageHeader, TableCard, Td, Th } from "@/components/common/page-header";
@@ -19,23 +22,30 @@ export type DriverRow = Omit<Driver, "hosHoursLeft"> & {
   currentLoad: { loadNumber: string; status: LoadStatus } | null;
   netDueCents: number;
   netPaidCents: number;
+  dqDone: number;
 };
 export type TruckOption = { id: string; unitNumber: string; make: string; status: TruckStatus };
 
 const CLASS_TABS = [
-  { v: "", label: "All Classifications" },
-  { v: "W2", label: "W-2 Employee" },
+  { v: "", label: "All Drivers" },
   { v: "C1099", label: "1099 Contractor" },
+  { v: "W2", label: "Still marked W-2 (switch to 1099)" },
 ];
 
-export function dqCount(d: Pick<Driver, "dqMvr" | "dqDrugTest" | "dqClearinghouse" | "dqRoadTest" | "dqTaxForm">) {
-  return [d.dqMvr, d.dqDrugTest, d.dqClearinghouse, d.dqRoadTest, d.dqTaxForm].filter(Boolean).length;
-}
-
-export function DriversView({ drivers, trucks, canEdit }: { drivers: DriverRow[]; trucks: TruckOption[]; canEdit: boolean }) {
+export function DriversView({ drivers, trucks, canEdit, showPay, dqCategories }: { drivers: DriverRow[]; trucks: TruckOption[]; canEdit: boolean; showPay: boolean; dqCategories: string[] }) {
   const [q, setQ] = useState("");
   const [cls, setCls] = useState("");
   const [form, setForm] = useState<{ key: number; id: string | null; values: DriverFormValues; onLoad: boolean } | null>(null);
+  const hosOn = useHosEnabled();
+  const sp = useSearchParams();
+  const dqTotal = dqCategories.length;
+
+  // Links from tasks and the watchlist open the exact driver.
+  useEffect(() => {
+    const id = sp.get("open");
+    const d = id ? drivers.find((x) => x.id === id) : null;
+    if (d) setForm({ key: Date.now(), id: d.id, values: driverToForm(d), onLoad: !!d.currentLoad });
+  }, [sp, drivers]);
 
   const filtered = useMemo(() => {
     const n = q.trim().toLowerCase();
@@ -78,7 +88,7 @@ export function DriversView({ drivers, trucks, canEdit }: { drivers: DriverRow[]
       </div>
 
       <TableCard>
-        <table className="w-full min-w-[1280px]">
+        <table className={cn("w-full", showPay ? "min-w-[1280px]" : "min-w-[1080px]")}>
           <thead>
             <tr>
               <Th>Driver Name &amp; Class</Th>
@@ -87,8 +97,8 @@ export function DriversView({ drivers, trucks, canEdit }: { drivers: DriverRow[]
               <Th>Assigned Truck</Th>
               <Th>CDL &amp; Expiration</Th>
               <Th>DOT Medical Card</Th>
-              <Th>Pay Formula</Th>
-              <Th>Current Load / Net Pay</Th>
+              {showPay && <Th>Pay Formula</Th>}
+              <Th>{showPay ? "Current Load / Net Pay" : "Current Load"}</Th>
               <Th>Onboarding</Th>
               <Th className="sticky right-0 text-right shadow-[-8px_0_8px_-8px_rgba(15,23,42,0.15)]">Actions</Th>
             </tr>
@@ -96,27 +106,27 @@ export function DriversView({ drivers, trucks, canEdit }: { drivers: DriverRow[]
           <tbody>
             {filtered.length === 0 && (
               <tr>
-                <td colSpan={10} className="border-t border-slate-100 py-12 text-center text-sm text-slate-400">No drivers match your search.</td>
+                <td colSpan={showPay ? 10 : 9} className="border-t border-slate-100 py-12 text-center text-sm text-slate-400">No drivers match your search.</td>
               </tr>
             )}
             {filtered.map((d) => {
               const cdl = expiryStatus(d.cdlExpiry);
               const med = expiryStatus(d.medicalExpiry);
               const pay = payTermsLabel(d);
-              const dq = dqCount(d);
+              const dq = d.dqDone;
               return (
                 <tr key={d.id} className={cn("hover:bg-slate-50/60", !d.active && "opacity-50")}>
                   <Td>
                     <p className="font-bold text-slate-900">{d.name}</p>
                     <p className="font-mono text-xs text-slate-500 uppercase">
-                      {d.taxClass === "W2" ? "W2" : "1099"} · Safety: {d.safetyRating}
-                      {!d.active && " · Inactive"}
+                      {d.taxClass === "W2" ? "W2 — switch to 1099" : "1099"} · Safety: {d.safetyRating}
+                      {d.employmentStatus !== "ACTIVE" ? ` · ${d.employmentStatus === "TERMINATED" ? "Terminated" : "Resigned"}` : !d.active && " · Inactive"}
                     </p>
                   </Td>
                   <Td>
                     <DriverStatusPill status={d.status} />
                     <p className="mt-1 text-xs text-slate-500">{d.currentLocation ?? "—"}</p>
-                    <p className={cn("font-mono text-xs", d.hosHoursLeft < 3 ? "text-orange-600" : "text-slate-500")}>{d.hosHoursLeft.toFixed(1)} h HOS left</p>
+                    {hosOn && <p className={cn("font-mono text-xs", d.hosHoursLeft < 3 ? "text-orange-600" : "text-slate-500")}>{d.hosHoursLeft.toFixed(1)} h HOS left</p>}
                   </Td>
                   <Td>
                     <p className="text-slate-900">{d.phone}</p>
@@ -144,10 +154,12 @@ export function DriversView({ drivers, trucks, canEdit }: { drivers: DriverRow[]
                     <p className="font-mono text-slate-900">{fmtDay(d.medicalExpiry)}</p>
                     <ExpiryText tone={med.tone}>{med.label}</ExpiryText>
                   </Td>
-                  <Td>
-                    <p className="font-semibold text-slate-900">{pay.main}</p>
-                    <p className="text-xs text-slate-500">{pay.sub}</p>
-                  </Td>
+                  {showPay && (
+                    <Td>
+                      <p className="font-semibold text-slate-900">{pay.main}</p>
+                      <p className="text-xs text-slate-500">{pay.sub}</p>
+                    </Td>
+                  )}
                   <Td>
                     {d.currentLoad ? (
                       <p className="font-mono text-sm font-semibold text-slate-900">
@@ -156,17 +168,19 @@ export function DriversView({ drivers, trucks, canEdit }: { drivers: DriverRow[]
                     ) : (
                       <p className="text-xs text-slate-400">No active load</p>
                     )}
-                    <p className="font-mono text-xs text-slate-600">
-                      Due {formatMoney(d.netDueCents)} · Paid {formatMoney(d.netPaidCents)}
-                    </p>
+                    {showPay && (
+                      <p className="font-mono text-xs text-slate-600">
+                        Due {formatMoney(d.netDueCents)} · Paid {formatMoney(d.netPaidCents)}
+                      </p>
+                    )}
                   </Td>
                   <Td>
-                    <span className={cn("flex items-center gap-1.5 font-mono text-sm", dq === 5 ? "text-slate-800" : "text-orange-600")}>
-                      {dq === 5 ? <FileCheck2 className="size-4 text-emerald-600" /> : <FileWarning className="size-4" />} {dq}/5 tasks
-                    </span>
+                    <Link href={`/drivers?open=${d.id}`} scroll={false} className={cn("flex items-center gap-1.5 font-mono text-sm hover:underline", dq === dqTotal ? "text-slate-800" : "text-orange-600")} title="Open this driver's DQ file">
+                      {dq === dqTotal ? <FileCheck2 className="size-4 text-emerald-600" /> : <FileWarning className="size-4" />} {dq}/{dqTotal} DQ papers
+                    </Link>
                   </Td>
                   <Td className="sticky right-0 bg-white text-right shadow-[-8px_0_8px_-8px_rgba(15,23,42,0.15)]">
-                    {canEdit && (
+                    {(
                       <button
                         onClick={() => setForm({ key: Date.now(), id: d.id, values: driverToForm(d), onLoad: !!d.currentLoad })}
                         className="rounded p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
@@ -184,7 +198,7 @@ export function DriversView({ drivers, trucks, canEdit }: { drivers: DriverRow[]
       </TableCard>
 
       {form && (
-        <DriverForm key={form.key} id={form.id} initial={form.values} onLoad={form.onLoad} trucks={trucks} drivers={drivers} onClose={() => setForm(null)} />
+        <DriverForm key={form.key} id={form.id} initial={form.values} onLoad={form.onLoad} trucks={trucks} drivers={drivers} canEdit={canEdit} showPay={showPay} dqCategories={dqCategories} onClose={() => setForm(null)} />
       )}
     </>
   );

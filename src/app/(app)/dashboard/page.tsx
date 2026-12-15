@@ -6,7 +6,8 @@ import { can } from "@/lib/permissions";
 import { db } from "@/lib/db";
 import { getDashboard, type Period } from "@/lib/dashboard";
 import { getDispatchResources, getLoadRows } from "@/lib/queries";
-import { COMPANY_TZ } from "@/lib/dates";
+import { COMPANY_TZ, daysUntil, fmtDay } from "@/lib/dates";
+import { syncTasks } from "@/lib/tasks";
 import { formatMoney, formatNumber } from "@/lib/money";
 import { PageHeader, StatCard } from "@/components/common/page-header";
 import { LOAD_STATUS_BAR } from "@/components/common/status";
@@ -27,13 +28,17 @@ export default async function DashboardPage({
   const sp = await searchParams;
   const period = (["MTD", "QTD", "YTD", "ALL"].includes(sp.period ?? "") ? sp.period : "MTD") as Period;
 
-  const [d, trucks, dispatchers, loads, resources] = await Promise.all([
+  await syncTasks({ sendReminders: true }).catch((e) => console.error("task sync", e));
+  const [d, trucks, dispatchers, loads, resources, tasks] = await Promise.all([
     getDashboard({ period, truckId: sp.unit, dispatcherId: sp.dispatcher }),
     db.truck.findMany({ orderBy: { unitNumber: "asc" }, select: { id: true, unitNumber: true } }),
     db.dispatcher.findMany({ where: { active: true }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
     getLoadRows("active", 50),
-    getDispatchResources(),
+    getDispatchResources(can(user.role, "driverpay:view")),
+    db.task.findMany({ where: { status: "OPEN" }, orderBy: [{ dueDate: { sort: "asc", nulls: "first" } }], take: 200 }),
   ]);
+  const myTasks = tasks.filter((t) => t.assigneeIds.includes(user.id));
+  const overdueTasks = tasks.filter((t) => !t.dueDate || daysUntil(t.dueDate) < 0);
 
   const marginPct = d.revenue ? (d.profit / d.revenue) * 100 : 0;
   const maxStatus = Math.max(1, d.totalBooked);
@@ -75,7 +80,7 @@ export default async function DashboardPage({
           label="Fleet Movement"
           icon={<Truck className="size-5 text-blue-500" />}
           value={<span>{d.rolling} <span className="font-sans text-base font-normal text-slate-500">in transit</span> <span className="text-slate-300">/</span> {d.ready} <span className="font-sans text-base font-normal text-slate-500">ready</span></span>}
-          sub={<span><b className="font-mono">{d.activeLoads}</b> active loads · <b className="font-mono">{d.totalBooked}</b> total booked</span>}
+          sub={<span><b className="font-mono">{d.activeLoads}</b> active loads · <b className="font-mono">{d.totalBooked}</b> loads this period</span>}
         />
         <StatCard
           label="Outstanding Invoices (AR)"
@@ -127,11 +132,42 @@ export default async function DashboardPage({
             ))}
           </ul>
           <div className="mt-5 flex justify-between border-t border-slate-100 pt-4 text-sm">
-            <span className="text-slate-500">Total Loads in System</span>
+            <span className="text-slate-500">Loads this period</span>
             <span className="font-mono font-semibold">{d.totalBooked}</span>
+          </div>
+          <div className="mt-1 flex items-center justify-between text-sm">
+            <span className="text-slate-500">All loads in the system</span>
+            <span className="font-mono font-semibold">{d.totalLoadsAllTime}</span>
           </div>
         </section>
       </div>
+
+      <section className="mt-6 rounded-xl border border-slate-200 bg-white p-5 md:p-7">
+        <header className="mb-4 flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <h2 className="text-lg font-bold text-slate-900">Expiring papers &amp; tasks</h2>
+            <p className="text-sm text-slate-500">{tasks.length} open · {overdueTasks.length} expired or missing · {myTasks.length} assigned to you</p>
+          </div>
+          <Link href="/tasks" className="flex items-center gap-1 text-sm font-medium text-slate-800 hover:underline">All tasks <ArrowRight className="size-4" /></Link>
+        </header>
+        {tasks.length === 0 ? <p className="py-4 text-center text-sm text-slate-400">No papers expiring in the next 60 days.</p> : (
+          <ul className="grid gap-x-8 md:grid-cols-2">
+            {tasks.slice(0, 8).map((t) => {
+              const days = t.dueDate ? daysUntil(t.dueDate) : null;
+              return (
+                <li key={t.id} className="border-b border-slate-100">
+                  <Link href={t.href} className="flex items-center justify-between gap-3 py-2.5 text-sm hover:bg-slate-50">
+                    <span className="text-slate-800">{t.title}</span>
+                    <span className={`shrink-0 font-mono text-xs ${days == null || days < 0 ? "text-red-600" : days <= 30 ? "text-orange-600" : "text-slate-500"}`}>
+                      {days == null ? "missing" : days < 0 ? `expired ${fmtDay(t.dueDate)}` : `${days}d · ${fmtDay(t.dueDate)}`}
+                    </span>
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
 
       <div className="mt-6 grid gap-5 xl:grid-cols-[1fr_440px]">
         <ActiveFreight

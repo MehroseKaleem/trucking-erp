@@ -52,6 +52,32 @@ these users. **Set it to `"false"` in production.**
 | 3 | Driver Settlements (pay one / pay all, statements, adjustments, CSV, print), Accounting & AR (invoices, partial payments, factoring, aging), Expenses, Fuel & IFTA | Done |
 | 4 | Maintenance, Documents & FMCSA (compliance watchlist + uploads), Reports & Analytics (P&L, fleet/driver/customer/lane, audit log), Settings, My Account | Done |
 
+## Premier upgrade (December 2026)
+
+| Area | Where |
+|---|---|
+| Box / straight trucks: inside size (feet & inches, any format), equipment with counts, fit warnings at dispatch | Trucks, `src/lib/dimensions.ts` |
+| Driver pay = load total (rate + extras) × %; nothing taken out except cash advance repayments | `src/lib/pay.ts`, `src/lib/payroll.ts` |
+| Pay statements for drivers, dispatchers, monthly contractors; number = initials + pay date; 1099 report | Pay Statements, `src/app/actions/payroll.ts` |
+| Advances & reimbursements, pay periods, payment calendar, time off | Finance / People menus |
+| Expired papers: warn or block (Admin setting); HOS clock on/off (Admin) | Settings, `src/lib/papers.ts` |
+| Expiration tasks + reminders (in app + email) | Tasks, `src/lib/tasks.ts`, `/api/cron/tasks` |
+| Duplicate checks with "Open it / Save anyway (reason)" | `src/lib/duplicates.ts`, `src/components/common/duplicate-host.tsx` |
+| One money ledger for Dashboard, Reports, owner P&L | `src/lib/ledger.ts`, `src/lib/reports.ts` |
+| Owners by %, per cost type, with history; truck pairs; insurance policies over many units | Owners, Insurance Policies, `src/lib/owners.ts`, `src/lib/recurring.ts` |
+| Needs checking + split-screen paper check | Needs Checking, `src/lib/checks.ts`, `src/lib/paper-review.ts` |
+| Office-editable lists | Settings → Lists (`ListItem`) |
+
+### New environment variables
+
+| Variable | Purpose |
+|---|---|
+| `RESEND_API_KEY`, `EMAIL_FROM` | Email reminders (Resend). Without them reminders show in the app only. |
+| `CRON_SECRET` | Protects `/api/cron/tasks` (daily job in `vercel.json`: tasks, reminders, monthly premiums / repeating expenses). |
+| `APP_URL` | Link used in reminder emails (optional on Vercel). |
+
+The migration `20261215000000_premier_upgrade` also fixes existing data: links every fuel receipt and maintenance service to its expense, writes pay lines for existing statements, capitalizes city names, and stops fuel advances on unpaid load pay.
+
 ## Backups and uploaded files
 
 - `npm run db:backup` writes `backups/trucking-erp-YYYY-MM-DD.json` (every table) and keeps 30 days. Schedule it daily with Windows Task Scheduler or cron. Owners can also download a backup from **Settings**.

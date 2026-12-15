@@ -7,5 +7,5 @@ export const metadata = { title: "Trailers · Trucking ERP" };
 
 export default async function TrailersPage() {
   const user = await requireUser("fleet:view");
-  return <FleetView tab="trailers" data={await getFleetData()} canEdit={can(user.role, "fleet:edit")} />;
+  return <FleetView tab="trailers" data={await getFleetData()} canEdit={can(user.role, "fleet:edit")} canOwners={can(user.role, "owners:edit")} />;
 }

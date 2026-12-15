@@ -1,20 +1,23 @@
 "use client";
 
-import { useState } from "react";
+import React, { useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { ChevronLeft, ChevronRight, Download } from "lucide-react";
+import { ChevronLeft, ChevronRight, Download, Printer } from "lucide-react";
 import type { AuditLog, Role } from "@prisma/client";
 import { PageHeader, StatCard, TableCard, Td, Th } from "@/components/common/page-header";
 import { FilterSelect, SearchInput, TextInput } from "@/components/common/form";
 import { Button } from "@/components/ui/button";
 import { downloadCsv } from "@/components/loads/load-utils";
-import { CATEGORY_LABEL } from "../expenses/expenses-view";
 import { ROLE_LABEL } from "@/lib/permissions";
 import { fmtDateTime, todayInCompanyTz } from "@/lib/dates";
 import { formatMoney, formatNumber } from "@/lib/money";
 import { cn } from "@/lib/utils";
 import type { Report } from "@/lib/reports";
+import { TripEstimator } from "./estimator";
+
+type Weekly = { weekStart: string; weekEnd: string; revenue: number; costs: number; net: number; payDate: string; dispatcherPayDate: string }[];
+type ByLoad = { id: string; loadNumber: string; customer: string; unit: string | null; miles: number; revenue: number; costs: number; net: number }[];
 
 type AuditData = {
   rows: (AuditLog & { user: { name: string; role: Role } | null })[];
@@ -32,11 +35,12 @@ const AUDIT_GROUPS = [
   ["LOAD", "Loads & dispatch"], ["SETTLEMENT", "Driver settlements"], ["STATEMENT", "Payroll statements"], ["INVOICE", "Invoices & AR"],
   ["DRIVER", "Drivers"], ["TRUCK", "Trucks"], ["TRAILER", "Trailers"], ["EXPENSE", "Expenses"], ["FUEL", "Fuel"], ["MAINTENANCE", "Maintenance"],
   ["DOCUMENT", "Documents"], ["CUSTOMER", "Customers"], ["DISPATCHER", "Dispatchers"], ["USER", "Users & sign-ins"], ["COMPANY", "Settings"],
+  ["DUPLICATE", "Saved anyway (possible duplicates)"], ["ADVANCE", "Advances & reimbursements"], ["OWNER", "Owners"], ["POLICY", "Insurance policies"], ["TASK", "Tasks & reminders"], ["CHECK", "Needs checking"], ["PAPER", "Paper checks"],
 ] as const;
 
 export function ReportsView({
-  tab, range, report, audit, canAudit, canExport,
-}: { tab: "pnl" | "fleet" | "audit"; range: { from: string; to: string }; report: Report | null; audit: AuditData | null; canAudit: boolean; canExport: boolean }) {
+  tab, range, report, audit, canAudit, canExport, weekly, byLoad,
+}: { tab: "pnl" | "fleet" | "audit" | "weekly" | "loads" | "estimator"; range: { from: string; to: string }; report: Report | null; audit: AuditData | null; canAudit: boolean; canExport: boolean; weekly: Weekly | null; byLoad: ByLoad | null }) {
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
@@ -59,6 +63,9 @@ export function ReportsView({
   const tabs = [
     { k: "pnl", label: "Profit & Loss" },
     { k: "fleet", label: "Fleet, Drivers & Lanes" },
+    { k: "weekly", label: "Weekly P&L (pay week)" },
+    { k: "loads", label: "Profit by load" },
+    { k: "estimator", label: "Trip profit estimator" },
     ...(canAudit ? [{ k: "audit", label: "Audit Log" }] : []),
   ];
 
@@ -97,6 +104,24 @@ export function ReportsView({
 
       {tab === "pnl" && report && <PnL r={report} canExport={canExport} />}
       {tab === "fleet" && report && <Fleet r={report} canExport={canExport} />}
+      {tab === "weekly" && weekly && (
+        <TableCard>
+          <table className="w-full min-w-[800px] text-sm">
+            <thead><tr><Th>Pay week</Th><Th>Driver pay date</Th><Th>Dispatcher pay date</Th><Th className="text-right">Revenue</Th><Th className="text-right">Costs</Th><Th className="text-right">Profit</Th></tr></thead>
+            <tbody>{weekly.map((w) => <tr key={w.weekStart}><Td className="font-mono">{w.weekStart} – {w.weekEnd}</Td><Td className="font-mono">{w.payDate}</Td><Td className="font-mono">{w.dispatcherPayDate}</Td><Td className="text-right font-mono">{formatMoney(w.revenue)}</Td><Td className="text-right font-mono">{formatMoney(w.costs)}</Td><Td className={cn("text-right font-mono font-bold", w.net < 0 ? "text-red-600" : "text-emerald-700")}>{formatMoney(w.net)}</Td></tr>)}</tbody>
+          </table>
+        </TableCard>
+      )}
+      {tab === "loads" && byLoad && (
+        <TableCard>
+          <table className="w-full min-w-[800px] text-sm">
+            <thead><tr><Th>Load</Th><Th>Customer</Th><Th>Unit</Th><Th className="text-right">Miles</Th><Th className="text-right">Revenue</Th><Th className="text-right">Costs on this load</Th><Th className="text-right">Profit</Th></tr></thead>
+            <tbody>{byLoad.map((l) => <tr key={l.id}><Td className="font-mono font-bold"><Link href={`/loads?open=${l.id}`} className="hover:underline">{l.loadNumber}</Link></Td><Td>{l.customer}</Td><Td>{l.unit ? `Unit ${l.unit}` : "—"}</Td><Td className="text-right font-mono">{formatNumber(l.miles)}</Td><Td className="text-right font-mono">{formatMoney(l.revenue)}</Td><Td className="text-right font-mono">{formatMoney(l.costs)}</Td><Td className={cn("text-right font-mono font-bold", l.net < 0 ? "text-red-600" : "text-emerald-700")}>{formatMoney(l.net)}</Td></tr>)}</tbody>
+          </table>
+          <p className="p-3 text-xs text-slate-500">Costs = driver pay, dispatcher pay and any expense tagged with the load (e.g. factoring fee).</p>
+        </TableCard>
+      )}
+      {tab === "estimator" && <TripEstimator />}
       {tab === "audit" && audit && <Audit a={audit} params={params} setParams={setParams} canExport={canExport} range={range} />}
     </>
   );
@@ -127,37 +152,29 @@ function Section({ title, sub, action, children }: { title: string; sub?: string
 
 function PnL({ r, canExport }: { r: Report; canExport: boolean }) {
   const s = r.summary;
-  const grossMargin = s.revenue - s.driverPay - s.commission;
-  const Line = ({ label, cents, strong, neg, sub }: { label: string; cents: number; strong?: boolean; neg?: boolean; sub?: string }) => (
-    <tr className={cn("border-t border-slate-100", strong && "border-t-2 border-slate-300 font-bold")}>
-      <td className={cn("py-2.5", !strong && neg && "pl-4")}>
-        {label}
-        {sub && <span className="ml-2 text-xs font-normal text-slate-500">{sub}</span>}
-      </td>
-      <td className={cn("py-2.5 pl-4 text-right font-mono whitespace-nowrap", neg && "text-red-600", strong && cents < 0 && "text-red-600")}>{neg ? `(${formatMoney(cents)})` : formatMoney(cents)}</td>
-      <td className="py-2.5 pl-4 text-right font-mono whitespace-nowrap text-slate-500">{perMile(cents, s.totalMiles)}</td>
-      <td className="py-2.5 pl-4 text-right font-mono whitespace-nowrap text-slate-500">{pct(cents, s.revenue)}</td>
-    </tr>
-  );
+  const q = `from=${r.range.from}&to=${r.range.to}`;
   return (
     <>
       <div className="mb-6 grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard label="Freight Revenue" value={formatMoney(s.revenue)} sub={`${s.loads} loads · ${formatNumber(s.totalMiles)} mi · ${perMile(s.revenue, s.totalMiles)}`} />
-        <StatCard label="Driver Pay & Commission" value={formatMoney(s.driverPay + s.commission)} sub={`${pct(s.driverPay + s.commission, s.revenue)} of revenue`} />
+        <StatCard label="Revenue (loads + extra pay)" value={formatMoney(s.revenue)} sub={`${s.loads} loads · ${formatNumber(s.totalMiles)} mi · ${perMile(s.revenue, s.totalMiles)}`} />
+        <StatCard label="Driver, Dispatcher & Contractor Pay" value={formatMoney(s.driverPay + s.commission + s.contractorPay)} sub={`${pct(s.driverPay + s.commission + s.contractorPay, s.revenue)} of revenue`} />
         <StatCard label="Operating Expenses" value={formatMoney(s.opex)} sub={`${perMile(s.opex, s.totalMiles)} cost per mile`} />
-        <StatCard label="Net Operating Profit" value={formatMoney(s.net)} valueClass={s.net >= 0 ? "text-emerald-600" : "text-red-600"} sub={`${pct(s.net, s.revenue)} margin · ${perMile(s.net, s.totalMiles)}`} />
+        <StatCard label="Net Operating Profit" value={formatMoney(s.net)} valueClass={s.net >= 0 ? "text-emerald-600" : "text-red-600"} sub={`${pct(s.net, s.revenue)} margin · same number as the Dashboard`} />
       </div>
 
       <div className="grid gap-6 xl:grid-cols-[1.1fr_1fr]">
         <Section
           title="Profit & Loss Statement"
-          sub={`Loads picked up ${r.range.from} to ${r.range.to}; expenses dated in the same range`}
-          action={canExport && (
-            <ExportBtn onClick={() => downloadCsv(`pnl-${r.range.from}-to-${r.range.to}.csv`, ["Line", "Amount"], [
-              ["Freight revenue", dollars(s.revenue)], ["Driver pay", dollars(-s.driverPay)], ["Dispatcher commission", dollars(-s.commission)], ["Gross margin", dollars(grossMargin)],
-              ...r.expenseByCat.map((e) => [CATEGORY_LABEL[e.category], dollars(-e.cents)]), ["Net operating profit", dollars(s.net)],
-            ])} />
-          )}
+          sub={`Loads picked up ${r.range.from} to ${r.range.to}; pay lines by pay date; expenses dated in the same range`}
+          action={
+            <div className="flex flex-wrap gap-2">
+              <a href={`/print/pnl?${q}`} target="_blank" rel="noreferrer"><Button variant="outline" size="sm" className="gap-1.5"><Printer className="size-3.5" /> Print / PDF</Button></a>
+              <a href={`/print/pnl?${q}&cols=owners`} target="_blank" rel="noreferrer"><Button variant="outline" size="sm">By owner</Button></a>
+              <a href={`/print/pnl?${q}&cols=pairs`} target="_blank" rel="noreferrer"><Button variant="outline" size="sm">By truck pair</Button></a>
+              <a href={`/print/pnl?${q}&cols=trucks`} target="_blank" rel="noreferrer"><Button variant="outline" size="sm">By truck</Button></a>
+              {canExport && <ExportBtn onClick={() => downloadCsv(`pnl-${r.range.from}-to-${r.range.to}.csv`, ["Line", "Amount"], [...r.pnl.rows.map((x) => [x.row, dollars(x.section === "REVENUE" ? x.cents : -x.cents)]), ["Net operating profit", dollars(s.net)]])} />}
+            </div>
+          }
         >
           <div className="rounded-xl border border-slate-200 bg-white p-5">
             <table className="w-full text-sm">
@@ -165,22 +182,21 @@ function PnL({ r, canExport }: { r: Report; canExport: boolean }) {
                 <tr className="text-left text-xs font-bold tracking-wider text-slate-500 uppercase"><th className="pb-2" /><th className="pb-2 pl-4 text-right">Amount</th><th className="pb-2 pl-4 text-right">Per mile</th><th className="pb-2 pl-4 text-right">% Rev</th></tr>
               </thead>
               <tbody>
-                <Line label="Freight revenue" cents={s.revenue} strong />
-                <Line label="Driver pay" cents={s.driverPay} neg sub={s.estimatedPay ? `incl. ${formatMoney(s.estimatedPay)} estimated on undelivered loads` : undefined} />
-                <Line label="Dispatcher commission" cents={s.commission} neg />
-                <Line label="Gross margin" cents={grossMargin} strong />
-                {r.expenseByCat.map((e) => <Line key={e.category} label={CATEGORY_LABEL[e.category]} cents={e.cents} neg />)}
-                <Line label="Net operating profit" cents={s.net} strong />
+                {r.pnl.rows.filter((x) => x.section === "REVENUE").map((x) => <PLine key={x.row} label={x.row} cents={x.cents} miles={s.totalMiles} rev={s.revenue} />)}
+                <PLine label="Total revenue" cents={r.pnl.revenue} strong miles={s.totalMiles} rev={s.revenue} />
+                {r.pnl.rows.filter((x) => x.section === "COST").map((x) => <PLine key={x.row} label={x.row} cents={x.cents} neg miles={s.totalMiles} rev={s.revenue} sub={x.row === "Driver pay" && s.estimatedPay ? `incl. ${formatMoney(s.estimatedPay)} estimated on undelivered loads` : undefined} />)}
+                <PLine label="Total costs" cents={r.pnl.costs} strong neg miles={s.totalMiles} rev={s.revenue} />
+                <PLine label="Net operating profit" cents={s.net} strong miles={s.totalMiles} rev={s.revenue} />
               </tbody>
             </table>
-            <p className="mt-3 text-xs text-slate-500">The dashboard&apos;s &quot;Net Operating Profit&quot; follows the demo and excludes driver pay. This statement includes it.</p>
+            <p className="mt-3 text-xs text-slate-500">The Dashboard shows this same Net Operating Profit. The owner P&amp;L splits these same lines by owner.</p>
           </div>
         </Section>
 
         <Section
           title="Monthly Trend"
           action={canExport && (
-            <ExportBtn onClick={() => downloadCsv(`monthly-${r.range.from}-to-${r.range.to}.csv`, ["Month", "Loads", "Revenue", "Driver pay + commission", "Expenses", "Net"], r.monthly.map((m) => [m.month, m.loads, dollars(m.revenue), dollars(m.driverPay), dollars(m.expenses), dollars(m.net)]))} />
+            <ExportBtn onClick={() => downloadCsv(`monthly-${r.range.from}-to-${r.range.to}.csv`, ["Month", "Loads", "Revenue", "Pay", "Expenses", "Net"], r.monthly.map((m) => [m.month, m.loads, dollars(m.revenue), dollars(m.driverPay), dollars(m.expenses), dollars(m.net)]))} />
           )}
         >
           <TableCard>
@@ -207,13 +223,27 @@ function PnL({ r, canExport }: { r: Report; canExport: boolean }) {
   );
 }
 
+function PLine({ label, cents, strong, neg, sub, miles, rev }: { label: string; cents: number; strong?: boolean; neg?: boolean; sub?: string; miles: number; rev: number }) {
+  return (
+    <tr className={cn("border-t border-slate-100", strong && "border-t-2 border-slate-300 font-bold")}>
+      <td className={cn("py-2.5", !strong && neg && "pl-4")}>
+        {label}
+        {sub && <span className="ml-2 text-xs font-normal text-slate-500">{sub}</span>}
+      </td>
+      <td className={cn("py-2.5 pl-4 text-right font-mono whitespace-nowrap", neg && "text-red-600", strong && cents < 0 && "text-red-600")}>{neg ? `(${formatMoney(cents)})` : formatMoney(cents)}</td>
+      <td className="py-2.5 pl-4 text-right font-mono whitespace-nowrap text-slate-500">{perMile(cents, miles)}</td>
+      <td className="py-2.5 pl-4 text-right font-mono whitespace-nowrap text-slate-500">{pct(cents, rev)}</td>
+    </tr>
+  );
+}
+
 function Fleet({ r, canExport }: { r: Report; canExport: boolean }) {
   const f = `${r.range.from}-to-${r.range.to}`;
   return (
     <>
       <Section
         title="Profitability by Power Unit"
-        sub="Revenue minus driver pay and the truck's own expenses"
+        sub="Revenue minus driver & dispatcher pay and every cost tied to the truck (fuel, repairs, payments, insurance share …)"
         action={canExport && <ExportBtn onClick={() => downloadCsv(`trucks-${f}.csv`, ["Unit", "Loads", "Miles", "Revenue", "Rev/mi", "Driver pay", "Fuel", "Repairs", "Other", "Contribution"], r.byTruck.map((t) => [t.unit, t.loads, t.miles, dollars(t.revenue), t.miles ? (t.revenue / t.miles / 100).toFixed(2) : "", dollars(t.driverPay), dollars(t.fuel), dollars(t.repairs), dollars(t.other), dollars(t.contribution)]))} />}
       >
         <TableCard>
@@ -239,6 +269,21 @@ function Fleet({ r, canExport }: { r: Report; canExport: boolean }) {
           </table>
         </TableCard>
       </Section>
+
+      {r.byPair.length > 0 && (
+        <Section title="Profit by Truck Pair" sub="Pair totals first, then each truck; trucks not in a pair under “Other trucks”">
+          <TableCard>
+            <table className="w-full min-w-[800px] text-sm">
+              <thead><tr><Th>Pair / truck</Th><Th className="text-right">Loads</Th><Th className="text-right">Revenue</Th><Th className="text-right">Driver & dispatch pay</Th><Th className="text-right">Fuel</Th><Th className="text-right">Repairs</Th><Th className="text-right">Other</Th><Th className="text-right">Profit</Th></tr></thead>
+              <tbody>
+                {r.byPair.map((g) => (
+                  <PairGroup key={g.name} g={g} />
+                ))}
+              </tbody>
+            </table>
+          </TableCard>
+        </Section>
+      )}
 
       <div className="grid gap-6 xl:grid-cols-2">
         <Section title="Driver Productivity" action={canExport && <ExportBtn onClick={() => downloadCsv(`drivers-${f}.csv`, ["Driver", "Loads", "Miles", "Loaded miles", "Revenue", "Driver pay", "Pay % of revenue"], r.byDriver.map((d) => [d.name, d.loads, d.miles, d.loadedMiles, dollars(d.revenue), dollars(d.pay), d.revenue ? ((d.pay / d.revenue) * 100).toFixed(1) : ""]))} />}>
@@ -299,6 +344,27 @@ function Fleet({ r, canExport }: { r: Report; canExport: boolean }) {
           </table>
         </TableCard>
       </Section>
+    </>
+  );
+}
+
+function PairGroup({ g }: { g: Report["byPair"][number] }) {
+  const row = (name: string, t: { loads: number; revenue: number; driverPay: number; fuel: number; repairs: number; other: number; contribution: number }, bold?: boolean) => (
+    <tr className={cn("border-t border-slate-100", bold && "border-slate-300 font-bold")}>
+      <Td className={bold ? "" : "pl-8 text-slate-600"}>{name}</Td>
+      <Td className="text-right font-mono">{t.loads}</Td>
+      <Td className="text-right font-mono">{formatMoney(t.revenue)}</Td>
+      <Td className="text-right font-mono">{formatMoney(t.driverPay)}</Td>
+      <Td className="text-right font-mono">{formatMoney(t.fuel)}</Td>
+      <Td className="text-right font-mono">{formatMoney(t.repairs)}</Td>
+      <Td className="text-right font-mono">{formatMoney(t.other)}</Td>
+      <Td className={cn("text-right font-mono", t.contribution < 0 ? "text-red-600" : "text-emerald-700")}>{formatMoney(t.contribution)}</Td>
+    </tr>
+  );
+  return (
+    <>
+      {row(g.name, g.total, true)}
+      {g.units.map((u) => <React.Fragment key={u.id}>{row(`#${u.unit}`, u)}</React.Fragment>)}
     </>
   );
 }

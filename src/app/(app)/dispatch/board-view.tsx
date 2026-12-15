@@ -1,5 +1,7 @@
 "use client";
 
+import { ListLabel } from "@/components/common/lists-context";
+
 import { useMemo, useState } from "react";
 import { ArrowDown, ArrowRight, CalendarDays, ChevronLeft, ChevronRight, Columns3 } from "lucide-react";
 import { addDays, startOfWeek } from "date-fns";
@@ -7,7 +9,7 @@ import { formatInTimeZone } from "date-fns-tz";
 import type { LoadStatus } from "@prisma/client";
 import { PageHeader } from "@/components/common/page-header";
 import { FilterSelect } from "@/components/common/form";
-import { EQUIPMENT_LABEL, LOAD_STATUS_BAR, LOAD_STATUS_LABEL } from "@/components/common/status";
+import { LOAD_STATUS_BAR, LOAD_STATUS_LABEL } from "@/components/common/status";
 import { DispatchDialog, type DispatchLoad } from "@/components/loads/dispatch-dialog";
 import { LoadDetails } from "@/components/loads/load-details";
 import { useLoadActions } from "@/components/loads/use-load-actions";
@@ -110,7 +112,7 @@ export function BoardView({ loads, resources, perms }: { loads: LoadRow[]; resou
                           <p className="text-slate-900">{cityState(destinationOf(l))}</p>
                         </div>
                         <div className="mt-3 flex items-center justify-between border-t border-slate-100 pt-2 text-sm">
-                          <span className="text-slate-500">{EQUIPMENT_LABEL[l.equipmentType]}</span>
+                          <span className="text-slate-500"><ListLabel kind="EQUIPMENT_TYPE" code={l.equipmentType} /></span>
                           <span className="text-slate-500">{l.truck ? `Unit ${l.truck.unitNumber}` : "No unit"}</span>
                         </div>
                         {l.status === "AVAILABLE" && perms.dispatch && (

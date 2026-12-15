@@ -1,6 +1,7 @@
 import type { LoadRow } from "@/lib/queries";
 import { apptToInputs, fmtAppt } from "@/lib/dates";
 import { centsToDollarsInput } from "@/lib/money";
+import { lengthInput } from "@/lib/dimensions";
 import type { DispatchLoad } from "./dispatch-dialog";
 import type { LoadFormValues } from "./load-form";
 
@@ -29,7 +30,12 @@ export function toDispatchLoad(l: LoadRow): DispatchLoad {
     totalMiles: l.totalMiles,
     loadedMiles: l.loadedMiles,
     rateCents: l.rateCents,
-    fuelAdvanceCents: l.fuelAdvanceCents,
+    extrasCents: l.extrasCents,
+    weightLbs: l.weightLbs,
+    cargoLengthIn: l.cargoLengthIn,
+    cargoWidthIn: l.cargoWidthIn,
+    cargoHeightIn: l.cargoHeightIn,
+    needsLiftgate: l.needsLiftgate,
   };
 }
 
@@ -38,14 +44,19 @@ export function toFormValues(l: LoadRow): LoadFormValues {
     customerId: l.customerId,
     brokerLoadNumber: l.brokerLoadNumber ?? "",
     rateConNumber: l.rateConNumber ?? "",
+    rateConAmount: l.rateConAmountCents != null ? centsToDollarsInput(l.rateConAmountCents) : "",
     equipmentType: l.equipmentType,
     commodity: l.commodity ?? "",
     weightLbs: String(l.weightLbs),
     temperature: l.temperature ?? "",
+    cargoLength: lengthInput(l.cargoLengthIn),
+    cargoWidth: lengthInput(l.cargoWidthIn),
+    cargoHeight: lengthInput(l.cargoHeightIn),
+    needsLiftgate: l.needsLiftgate,
     totalMiles: String(l.totalMiles),
     loadedMiles: String(l.loadedMiles),
     rate: centsToDollarsInput(l.rateCents),
-    fuelAdvance: l.fuelAdvanceCents ? centsToDollarsInput(l.fuelAdvanceCents) : "",
+    charges: l.charges.map((c) => ({ type: c.type as "DETENTION", amount: centsToDollarsInput(c.amountCents), note: c.note ?? "" })),
     notes: l.notes ?? "",
     stops: l.stops.map((s) => ({
       type: s.type,

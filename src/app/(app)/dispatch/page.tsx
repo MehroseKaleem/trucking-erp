@@ -7,7 +7,7 @@ export const metadata = { title: "Dispatch Board · Trucking ERP" };
 
 export default async function DispatchPage() {
   const user = await requireUser("dispatch");
-  const [loads, resources] = await Promise.all([getLoadRows("board"), getDispatchResources()]);
+  const [loads, resources] = await Promise.all([getLoadRows("board", 1000, user.role === "DISPATCHER" ? user.dispatcherId : null), getDispatchResources(can(user.role, "driverpay:view"))]);
   return (
     <BoardView
       loads={loads}

@@ -2,8 +2,9 @@
 
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
+import { askDuplicate, type DuplicateHit } from "./duplicate-host";
 
-type Result = { ok: true; message?: string } | { ok: false; error: string; fieldErrors?: Record<string, string> };
+type Result = { ok: true; message?: string } | { ok: false; error: string; fieldErrors?: Record<string, string>; duplicate?: DuplicateHit };
 
 /** Form state + submit wiring for a server action that returns ActionResult. */
 export function useForm<T extends object>(initial: T) {
@@ -20,9 +21,15 @@ export function useForm<T extends object>(initial: T) {
     "aria-invalid": Boolean(errors[k as string]) || undefined,
   });
 
+  /** Submit. When the server finds the same record already saved, ask "Open it / Save anyway". */
   const submit = (action: (v: T) => Promise<Result>, onSuccess?: () => void) =>
     start(async () => {
-      const res = await action(values);
+      let res = await action(values);
+      if (!res.ok && res.duplicate) {
+        const reason = await askDuplicate(res.duplicate);
+        if (!reason) return;
+        res = await action({ ...values, duplicateReason: reason });
+      }
       if (res.ok) {
         setErrors({});
         toast.success(res.message);
@@ -33,5 +40,5 @@ export function useForm<T extends object>(initial: T) {
       }
     });
 
-  return { values, set, bind, errors, pending, submit };
+  return { values, set, setValues, bind, errors, pending, submit };
 }
