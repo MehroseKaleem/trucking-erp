@@ -434,7 +434,13 @@ async function main() {
   for (const t of ["User", "AuditLog", "Dispatcher", "Driver", "Truck", "TruckPair", "Trailer", "Customer", "Load", "Settlement", "PayStatement", "TeamMember", "Advance", "PayPeriod", "Owner", "OwnerShare", "InsurancePolicy", "Invoice", "Expense", "RecurringExpense", "FuelPurchase", "FuelImport", "MaintenanceRecord", "Document", "ListItem", "Task", "CheckResolution", "PaperCheck", "TimeOffRequest", "LetterTemplate", "Letter", "DriverApplication", "ApplicationLink", "HiringForm", "TireRecord", "Incident"]) {
     await db.$executeRawUnsafe(`UPDATE "${t}" SET "companyId" = $1 WHERE "companyId" IS NULL`, premier.id);
   }
-  // Lists are kept between re-seeds; attach any left from a deleted company.
+  // Lists are kept between re-seeds; attach any left from a deleted company (one copy of each item).
+  await db.$executeRawUnsafe(
+    `DELETE FROM "ListItem" o WHERE o."companyId" NOT IN (SELECT id FROM "Company")
+       AND EXISTS (SELECT 1 FROM "ListItem" k WHERE k.kind = o.kind AND k.code = o.code
+         AND (k."companyId" = $1 OR (k."companyId" NOT IN (SELECT id FROM "Company") AND k.id < o.id)))`,
+    premier.id,
+  );
   await db.$executeRawUnsafe(`UPDATE "ListItem" SET "companyId" = $1 WHERE "companyId" NOT IN (SELECT id FROM "Company")`, premier.id);
 
   console.log("Seed complete. Demo password for all users:", DEMO_PASSWORD);
