@@ -29,13 +29,13 @@ export function HiringView({ origin, apps, links, forms, docs, subs }: { origin:
     <>
       <PageHeader title="Hiring" meta={["Online driver application", "Hiring package signed online", "Onboard a driver from an application"]} />
       <div className="mb-6 grid gap-6 xl:grid-cols-2">
-        <section className="rounded-xl border border-slate-200 bg-white p-5">
+        <section className="min-w-0 rounded-xl border border-slate-200 bg-white p-5">
           <h2 className="font-bold">Application links</h2>
           <p className="mb-3 text-sm text-slate-500">Send a link to an applicant. No sign-in needed. Links last 60 days.</p>
           <div className="flex gap-2"><TextInput placeholder="Note (e.g. applicant name)" value={note} onChange={(e) => setNote(e.target.value)} /><Button disabled={pending} onClick={() => start(async () => { const r = await createApplicationLink(note); if (r.ok) { copy(r.data!.token); setNote(""); } else toast.error(r.error); })} className="gap-1.5"><Plus className="size-4" /> Make link</Button></div>
-          <ul className="mt-3 divide-y divide-slate-100 text-sm">{links.map((l) => <li key={l.id} className="flex items-center justify-between gap-2 py-2"><span className="truncate font-mono text-xs">{origin}/apply/{l.token}</span><span className="text-xs text-slate-500">{l.note}</span><button onClick={() => copy(l.token)} className="rounded p-1 text-slate-500 hover:bg-slate-100" aria-label="Copy link"><Copy className="size-3.5" /></button></li>)}</ul>
+          <ul className="mt-3 divide-y divide-slate-100 text-sm">{links.map((l) => <li key={l.id} className="flex items-center justify-between gap-2 py-2"><span className="min-w-0 flex-1 truncate font-mono text-xs">{origin}/apply/{l.token}</span><span className="text-xs text-slate-500">{l.note}</span><button onClick={() => copy(l.token)} className="rounded p-1 text-slate-500 hover:bg-slate-100" aria-label="Copy link"><Copy className="size-3.5" /></button></li>)}</ul>
         </section>
-        <section className="rounded-xl border border-slate-200 bg-white p-5">
+        <section className="min-w-0 rounded-xl border border-slate-200 bg-white p-5">
           <div className="flex items-center justify-between"><h2 className="font-bold">Hiring package (forms to sign online)</h2><Button size="sm" variant="outline" onClick={() => setEditForm("new")} className="gap-1"><Plus className="size-3.5" /> Upload form</Button></div>
           <ul className="mt-3 divide-y divide-slate-100 text-sm">{forms.length === 0 && <li className="py-3 text-slate-400">No forms yet.</li>}{forms.map((f) => <li key={f.id} className="flex items-center justify-between py-2"><span>{f.name} <span className="text-xs text-slate-500">({f.fields.length} fields)</span></span><button onClick={() => setEditForm(f)} className="text-xs font-semibold hover:underline">Edit fields</button></li>)}</ul>
         </section>
