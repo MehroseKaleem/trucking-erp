@@ -7,7 +7,8 @@ import { PrismaClient } from "@prisma/client";
 
 const globalForPrisma = globalThis as unknown as { prisma?: PrismaClient; companyStore?: AsyncLocalStorage<string | null> };
 
-export const rawDb = globalForPrisma.prisma ?? new PrismaClient();
+// Room for a slow first connection (e.g. the database waking from sleep) inside a transaction.
+export const rawDb = globalForPrisma.prisma ?? new PrismaClient({ transactionOptions: { maxWait: 10000, timeout: 15000 } });
 if (process.env.NODE_ENV !== "production") globalForPrisma.prisma = rawDb;
 
 const companyStore = globalForPrisma.companyStore ?? new AsyncLocalStorage<string | null>();

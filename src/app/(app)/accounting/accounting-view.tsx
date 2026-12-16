@@ -36,7 +36,7 @@ export function AccountingView({ invoices, readyToInvoice, canEdit }: { invoices
   const [status, setStatus] = useState("");
   const [paying, setPaying] = useState<InvRow | null>(null);
   const [details, setDetails] = useState<InvRow | null>(null);
-  const [pending, start] = useTransition();
+  const [pending] = useTransition();
 
   const open = invoices.filter((i) => i.status === "UNPAID");
   const ar = open.reduce((s, i) => s + i.balanceCents, 0);
@@ -68,7 +68,11 @@ export function AccountingView({ invoices, readyToInvoice, canEdit }: { invoices
     const id = sp.get("open");
     const i = id ? invoices.find((x) => x.id === id) : null;
     if (i) setDetails(i);
-  }, [sp, invoices]);
+    // From Loads / Dispatch Board "Create Invoice": open the invoice form for that load.
+    const lid = sp.get("invoice");
+    const l = lid ? readyToInvoice.find((x) => x.id === lid) : null;
+    if (l) setInvoicing(l);
+  }, [sp, invoices, readyToInvoice]);
 
   const exportCsv = () =>
     downloadCsv(

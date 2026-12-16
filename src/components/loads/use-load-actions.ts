@@ -10,6 +10,11 @@ export function useLoadActions() {
   const [pending, start] = useTransition();
 
   const move = (loadId: string, to: LoadStatus, confirmText?: string) => {
+    // Invoices are started on purpose (recipient, number and amount) in Accounting.
+    if (to === "INVOICED") {
+      window.location.href = `/accounting?invoice=${loadId}`;
+      return;
+    }
     if (confirmText && !window.confirm(confirmText)) return;
     start(async () => {
       const res = await changeLoadStatus(loadId, to);

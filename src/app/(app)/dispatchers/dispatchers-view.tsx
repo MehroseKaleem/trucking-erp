@@ -48,11 +48,11 @@ export function DispatchersView({ dispatchers, trucks, canEdit }: { dispatchers:
       <div className="grid gap-6 md:grid-cols-2 2xl:grid-cols-3">
         {dispatchers.map((d) => (
           <article key={d.id} data-tilt="4" className={cn("rounded-xl border border-slate-200 bg-white p-6", !d.active && "opacity-60")}>
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="min-w-0 flex-1">
                 <h2 className="text-xl font-bold text-slate-900">{d.name}</h2>
                 <p className="mt-1 text-sm break-words text-slate-500">
-                  {d.phone ?? "—"} · {d.email}
+                  {d.phone ?? "—"} · <span className="break-all">{d.email}</span>
                 </p>
                 {!d.active && <p className="mt-1 text-xs font-semibold text-slate-500 uppercase">Inactive</p>}
               </div>

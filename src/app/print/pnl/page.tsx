@@ -50,7 +50,8 @@ export default async function PnlPrint({ searchParams }: { searchParams: Promise
 
   return (
     <PrintDoc title={title} number={`${range.from} – ${range.to}`} wide={!!cols} auto={false}>
-      <table className="mt-6 w-full text-xs">
+      <div className="mt-6 overflow-x-auto print:overflow-visible">
+      <table className="w-full text-xs">
         <thead>
           <tr className="border-b border-slate-300 text-left text-slate-500 uppercase">
             <th className="py-2">Item</th>
@@ -78,6 +79,7 @@ export default async function PnlPrint({ searchParams }: { searchParams: Promise
           </tr>
         </tbody>
       </table>
+      </div>
       {cols && <p className="mt-3 text-xs text-slate-500">The columns add up to the company total. {cols === "owners" ? "Lines with no owner (or owners under 100%) are under “No owner assigned”." : ""}</p>}
     </PrintDoc>
   );

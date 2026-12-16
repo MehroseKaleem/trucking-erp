@@ -193,7 +193,7 @@ async function main() {
     });
   };
 
-  const ld9021 = await mkLoad({
+  await mkLoad({
     loadNumber: "LD-9021", customerId: chr.id, brokerLoadNumber: "CHR-8849102", rateConNumber: "RC-77120",
     equipmentType: "DRY_VAN", commodity: "Automotive Parts & Components", weightLbs: 38400,
     totalMiles: 735, loadedMiles: 690, rateCents: 225_000, fuelAdvanceCents: 15_000, status: "IN_TRANSIT",

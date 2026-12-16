@@ -137,9 +137,9 @@ function ExportBtn({ onClick }: { onClick: () => void }) {
 
 function Section({ title, sub, action, children }: { title: string; sub?: string; action?: React.ReactNode; children: React.ReactNode }) {
   return (
-    <section className="mb-6">
-      <div className="mb-3 flex items-end justify-between gap-3">
-        <div>
+    <section className="mb-6 min-w-0">
+      <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
+        <div className="min-w-0">
           <h2 className="font-bold text-slate-900">{title}</h2>
           {sub && <p className="text-sm text-slate-500">{sub}</p>}
         </div>
@@ -177,6 +177,7 @@ function PnL({ r, canExport }: { r: Report; canExport: boolean }) {
           }
         >
           <div className="rounded-xl border border-slate-200 bg-white p-5">
+            <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
                 <tr className="text-left text-xs font-bold tracking-wider text-slate-500 uppercase"><th className="pb-2" /><th className="pb-2 pl-4 text-right">Amount</th><th className="pb-2 pl-4 text-right">Per mile</th><th className="pb-2 pl-4 text-right">% Rev</th></tr>
@@ -189,6 +190,7 @@ function PnL({ r, canExport }: { r: Report; canExport: boolean }) {
                 <PLine label="Net operating profit" cents={s.net} strong miles={s.totalMiles} rev={s.revenue} />
               </tbody>
             </table>
+            </div>
             <p className="mt-3 text-xs text-slate-500">The Dashboard shows this same Net Operating Profit. The owner P&amp;L splits these same lines by owner.</p>
           </div>
         </Section>

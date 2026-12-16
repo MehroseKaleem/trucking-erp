@@ -415,6 +415,7 @@ export async function changeLoadStatus(loadId: string, to: LoadStatus): Promise<
   try {
     const user = await getCurrentUser();
     if (!user) throw new AuthError("You are signed out. Please sign in again.");
+    if (to === "INVOICED") throw new RuleError("Create the invoice in Accounting & AR, with its recipient, number and amount.");
     const r = await db.$transaction((tx) => transitionLoad(tx, user, loadId, to));
     revalidateLoads();
     const msg: Partial<Record<LoadStatus, string>> = {

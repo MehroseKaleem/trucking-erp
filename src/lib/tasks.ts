@@ -165,7 +165,11 @@ export async function syncTasks(opts: { sendReminders: boolean; force?: boolean 
         data: { sourceKey: o.sourceKey, dueKey, title: o.title, area: o.area, subjectType: o.subjectType, subjectId: o.subjectId, href: o.href, dueDate: o.due, startDate: start, status, assigneeIds },
       });
     } else if (cur.status === "OPEN" || cur.status === "PLANNED") {
-      await db.task.update({ where: { id: cur.id }, data: { title: o.title, href: o.href, status, startDate: start, assigneeIds } });
+      // Only write when something changed (this runs on every Dashboard / Tasks visit).
+      const same =
+        cur.title === o.title && cur.href === o.href && cur.status === status && cur.startDate?.toISOString().slice(0, 10) === start.toISOString().slice(0, 10) &&
+        cur.assigneeIds.length === assigneeIds.length && cur.assigneeIds.every((x, i) => x === assigneeIds[i]);
+      if (!same) await db.task.update({ where: { id: cur.id }, data: { title: o.title, href: o.href, status, startDate: start, assigneeIds } });
     }
   }
   // Paper renewed (new date) or problem solved → close the old task.
